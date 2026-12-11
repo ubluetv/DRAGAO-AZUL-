@@ -1,0 +1,8 @@
+{
+  "name": "OpenCode",
+  "description": "Plataforma colaborativa para programadores explorarem repositórios, resolverem issues e revisarem pull requests em projetos de código aberto.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

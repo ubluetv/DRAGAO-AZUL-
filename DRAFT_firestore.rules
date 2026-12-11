@@ -1,0 +1,469 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Relational Helpers (Master Gate)
+    function projectDoc(projectId) {
+      return get(/databases/$(database)/documents/projects/$(projectId));
+    }
+
+    function isPublicProject(projectId) {
+      return exists(/databases/$(database)/documents/projects/$(projectId)) &&
+             projectDoc(projectId).data.visibility == 'public';
+    }
+
+    function isProjectOwner(projectId) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/projects/$(projectId)) &&
+             projectDoc(projectId).data.ownerId == request.auth.uid;
+    }
+
+    function isProjectMember(projectId) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/projects/$(projectId)/members/$(request.auth.uid));
+    }
+
+    function isProjectMaintainer(projectId) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/projects/$(projectId)/members/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/projects/$(projectId)/members/$(request.auth.uid)).data.role in ['owner', 'maintainer'];
+    }
+
+    function canReadProjectContent(projectId) {
+      return isPublicProject(projectId) || isProjectOwner(projectId) || isProjectMember(projectId);
+    }
+
+    // Entity Validation Blueprints
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt']) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.uid == request.auth.uid &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'handle', 'bio', 'skills', 'avatarUrl', 'githubUrl', 'contributionsCount', 'isPublic', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['uid', 'displayName', 'handle', 'bio', 'skills', 'avatarUrl', 'githubUrl', 'contributionsCount', 'isPublic', 'createdAt', 'updatedAt']) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+             data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 40 && data.handle.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.bio is string && data.bio.size() <= 320 &&
+             data.skills is list && data.skills.size() <= 8 && (data.skills.size() == 0 || (data.skills[0] is string && data.skills[0].size() <= 32)) &&
+             data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+             data.githubUrl is string && data.githubUrl.size() <= 200 &&
+             data.contributionsCount is number && data.contributionsCount >= 0 &&
+             data.isPublic is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['id', 'slug', 'name', 'description', 'language', 'license', 'difficulty', 'tags', 'visibility', 'ownerId', 'ownerName', 'ownerHandle', 'starsCount', 'openIssuesCount', 'contributorsCount', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['id', 'slug', 'name', 'description', 'language', 'license', 'difficulty', 'tags', 'visibility', 'ownerId', 'ownerName', 'ownerHandle', 'starsCount', 'openIssuesCount', 'contributorsCount', 'createdAt', 'updatedAt']) &&
+             data.id is string && data.id.size() >= 2 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9\\-]+$') &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+             data.description is string && data.description.size() >= 10 && data.description.size() <= 600 &&
+             data.language in ['TypeScript', 'Python', 'Rust', 'Go', 'JavaScript', 'C++', 'Other'] &&
+             data.license in ['MIT', 'Apache-2.0', 'GPL-3.0', 'BSD-3-Clause', 'MPL-2.0'] &&
+             data.difficulty in ['iniciante', 'intermediario', 'avancado'] &&
+             data.tags is list && data.tags.size() <= 6 && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 32)) &&
+             data.visibility in ['public', 'private'] &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80 &&
+             data.ownerHandle is string && data.ownerHandle.size() >= 1 && data.ownerHandle.size() <= 40 &&
+             data.starsCount is number && data.starsCount >= 0 &&
+             data.openIssuesCount is number && data.openIssuesCount >= 0 &&
+             data.contributorsCount is number && data.contributorsCount >= 1 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'handle', 'avatarUrl', 'role', 'joinedAt']) &&
+             data.keys().hasOnly(['uid', 'displayName', 'handle', 'avatarUrl', 'role', 'joinedAt']) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 40 &&
+             data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+             data.role in ['owner', 'maintainer', 'contributor'] &&
+             data.joinedAt is timestamp;
+    }
+
+    function isValidStar(data) {
+      return data.keys().hasAll(['uid', 'createdAt']) &&
+             data.keys().hasOnly(['uid', 'createdAt']) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidFile(data) {
+      return data.keys().hasAll(['path', 'language', 'content', 'lastUpdatedBy', 'lastUpdatedByName', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['path', 'language', 'content', 'lastUpdatedBy', 'lastUpdatedByName', 'createdAt', 'updatedAt']) &&
+             data.path is string && data.path.size() >= 1 && data.path.size() <= 160 &&
+             data.language is string && data.language.size() >= 1 && data.language.size() <= 40 &&
+             data.content is string && data.content.size() <= 50000 &&
+             data.lastUpdatedBy is string && data.lastUpdatedBy.size() >= 1 && data.lastUpdatedBy.size() <= 128 &&
+             data.lastUpdatedByName is string && data.lastUpdatedByName.size() >= 1 && data.lastUpdatedByName.size() <= 80 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidIssue(data) {
+      return data.keys().hasAll(['title', 'description', 'status', 'label', 'authorId', 'authorName', 'assigneeId', 'assigneeName', 'commentsCount', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['title', 'description', 'status', 'label', 'authorId', 'authorName', 'assigneeId', 'assigneeName', 'commentsCount', 'createdAt', 'updatedAt']) &&
+             data.title is string && data.title.size() >= 4 && data.title.size() <= 140 &&
+             data.description is string && data.description.size() >= 4 && data.description.size() <= 4000 &&
+             data.status in ['aberta', 'em_progresso', 'fechada'] &&
+             data.label in ['good-first-issue', 'bug', 'feature', 'docs', 'refactor'] &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.assigneeId is string && data.assigneeId.size() <= 128 &&
+             data.assigneeName is string && data.assigneeName.size() <= 80 &&
+             data.commentsCount is number && data.commentsCount >= 0 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidPullRequest(data) {
+      return data.keys().hasAll(['title', 'description', 'targetFileId', 'targetFilePath', 'originalContent', 'proposedContent', 'status', 'authorId', 'authorName', 'linkedIssueId', 'commentsCount', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['title', 'description', 'targetFileId', 'targetFilePath', 'originalContent', 'proposedContent', 'status', 'authorId', 'authorName', 'linkedIssueId', 'commentsCount', 'createdAt', 'updatedAt']) &&
+             data.title is string && data.title.size() >= 4 && data.title.size() <= 140 &&
+             data.description is string && data.description.size() >= 4 && data.description.size() <= 3000 &&
+             data.targetFileId is string && data.targetFileId.size() >= 1 && data.targetFileId.size() <= 128 &&
+             data.targetFilePath is string && data.targetFilePath.size() >= 1 && data.targetFilePath.size() <= 160 &&
+             data.originalContent is string && data.originalContent.size() <= 50000 &&
+             data.proposedContent is string && data.proposedContent.size() <= 50000 &&
+             data.status in ['aberto', 'mesclado', 'fechado'] &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.linkedIssueId is string && data.linkedIssueId.size() <= 128 &&
+             data.commentsCount is number && data.commentsCount >= 0 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['authorId', 'authorName', 'authorAvatar', 'body', 'createdAt']) &&
+             data.keys().hasOnly(['authorId', 'authorName', 'authorAvatar', 'body', 'createdAt']) &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.authorAvatar is string && data.authorAvatar.size() <= 500 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidDiscussion(data) {
+      return data.keys().hasAll(['title', 'body', 'category', 'authorId', 'authorName', 'repliesCount', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['title', 'body', 'category', 'authorId', 'authorName', 'repliesCount', 'createdAt', 'updatedAt']) &&
+             data.title is string && data.title.size() >= 4 && data.title.size() <= 140 &&
+             data.body is string && data.body.size() >= 4 && data.body.size() <= 4000 &&
+             data.category in ['arquitetura', 'duvida', 'rfc', 'anuncio'] &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.repliesCount is number && data.repliesCount >= 0 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    // 1. Private User PII
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(userId) && isOwner(userId) &&
+                       isValidUserPrivate(incoming()) &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId) && isOwner(userId) &&
+                       isValidUserPrivate(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. Public Developer Profiles
+    match /profiles/{userId} {
+      allow get: if isValidId(userId) && (existing().isPublic == true || isOwner(userId));
+      allow list: if existing().isPublic == true;
+      allow create: if isVerifiedUser() && isValidId(userId) && isOwner(userId) &&
+                       isValidProfile(incoming()) &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().contributionsCount == 0 &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId) &&
+                       isValidProfile(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time && (
+                         (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'bio', 'skills', 'avatarUrl', 'githubUrl', 'isPublic', 'updatedAt'])) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['contributionsCount', 'updatedAt']) && incoming().contributionsCount == existing().contributionsCount + 1)
+                       );
+      allow delete: if false;
+    }
+
+    // 3. Open-Source Projects
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && (existing().visibility == 'public' || isProjectOwner(projectId) || isProjectMember(projectId));
+      allow list: if existing().visibility == 'public' || (isSignedIn() && existing().ownerId == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(projectId) &&
+                       isValidProject(incoming()) &&
+                       incoming().id == projectId &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().starsCount == 0 &&
+                       incoming().openIssuesCount == 0 &&
+                       incoming().contributorsCount == 1 &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(projectId) &&
+                       isValidProject(incoming()) &&
+                       incoming().id == existing().id &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time && (
+                         // Owner edits metadata
+                         (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'language', 'license', 'difficulty', 'tags', 'visibility', 'updatedAt'])) ||
+                         // Atomic star toggle (must match star doc creation/deletion)
+                         (existing().visibility == 'public' && incoming().diff(existing()).affectedKeys().hasOnly(['starsCount', 'updatedAt']) && (
+                           (incoming().starsCount == existing().starsCount + 1 && existsAfter(/databases/$(database)/documents/projects/$(projectId)/stars/$(request.auth.uid))) ||
+                           (incoming().starsCount == existing().starsCount - 1 && !existsAfter(/databases/$(database)/documents/projects/$(projectId)/stars/$(request.auth.uid)))
+                         )) ||
+                         // Open issues counter sync
+                         (canReadProjectContent(projectId) && incoming().diff(existing()).affectedKeys().hasOnly(['openIssuesCount', 'updatedAt']) && (incoming().openIssuesCount == existing().openIssuesCount + 1 || incoming().openIssuesCount == existing().openIssuesCount - 1)) ||
+                         // Contributors counter sync when joining
+                         (existing().visibility == 'public' && incoming().diff(existing()).affectedKeys().hasOnly(['contributorsCount', 'updatedAt']) && incoming().contributorsCount == existing().contributorsCount + 1 && existsAfter(/databases/$(database)/documents/projects/$(projectId)/members/$(request.auth.uid)))
+                       );
+      allow delete: if isVerifiedUser() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+
+      // 3a. Project Members
+      match /members/{memberId} {
+        allow get: if isValidId(projectId) && isValidId(memberId) && canReadProjectContent(projectId);
+        allow list: if isValidId(projectId) && canReadProjectContent(projectId);
+        allow create: if isVerifiedUser() && isValidId(projectId) && isValidId(memberId) &&
+                         isValidMember(incoming()) &&
+                         incoming().uid == memberId &&
+                         incoming().joinedAt == request.time && (
+                           // Owner bootstrapping during project creation
+                           (request.auth.uid == memberId && incoming().role == 'owner' && getAfter(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid) ||
+                           // Contributor joining public project
+                           (request.auth.uid == memberId && incoming().role == 'contributor' && isPublicProject(projectId))
+                         );
+        allow update: if isVerifiedUser() && isValidId(projectId) && isValidId(memberId) &&
+                         isValidMember(incoming()) &&
+                         isProjectOwner(projectId) &&
+                         incoming().uid == existing().uid &&
+                         incoming().joinedAt == existing().joinedAt &&
+                         existing().role != 'owner' &&
+                         incoming().role in ['maintainer', 'contributor'] &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['role']);
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(memberId) &&
+                         existing().role != 'owner' &&
+                         (request.auth.uid == memberId || isProjectOwner(projectId));
+      }
+
+      // 3b. Project Stars
+      match /stars/{userId} {
+        allow get: if isValidId(projectId) && isValidId(userId) && (isPublicProject(projectId) || isOwner(userId));
+        allow list: if false;
+        allow create: if isVerifiedUser() && isValidId(projectId) && isValidId(userId) &&
+                         isOwner(userId) &&
+                         isValidStar(incoming()) &&
+                         incoming().uid == request.auth.uid &&
+                         incoming().createdAt == request.time &&
+                         isPublicProject(projectId) &&
+                         getAfter(/databases/$(database)/documents/projects/$(projectId)).data.starsCount == projectDoc(projectId).data.starsCount + 1;
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(userId) &&
+                         isOwner(userId) &&
+                         exists(/databases/$(database)/documents/projects/$(projectId)) &&
+                         getAfter(/databases/$(database)/documents/projects/$(projectId)).data.starsCount == projectDoc(projectId).data.starsCount - 1;
+      }
+
+      // 3c. Repository Files
+      match /files/{fileId} {
+        allow get: if isValidId(projectId) && isValidId(fileId) && canReadProjectContent(projectId);
+        allow list: if isValidId(projectId) && canReadProjectContent(projectId);
+        allow create: if isVerifiedUser() && isValidId(projectId) && isValidId(fileId) &&
+                         isValidFile(incoming()) &&
+                         incoming().lastUpdatedBy == request.auth.uid &&
+                         incoming().createdAt == request.time &&
+                         incoming().updatedAt == request.time && (
+                           getAfter(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid ||
+                           isProjectMaintainer(projectId)
+                         );
+        allow update: if isVerifiedUser() && isValidId(projectId) && isValidId(fileId) &&
+                         isValidFile(incoming()) &&
+                         (isProjectOwner(projectId) || isProjectMaintainer(projectId)) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt == request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['content', 'language', 'lastUpdatedBy', 'lastUpdatedByName', 'updatedAt']);
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(fileId) && isProjectOwner(projectId);
+      }
+
+      // 3d. Issues
+      match /issues/{issueId} {
+        allow get: if isValidId(projectId) && isValidId(issueId) && canReadProjectContent(projectId);
+        allow list: if isValidId(projectId) && canReadProjectContent(projectId);
+        allow create: if isVerifiedUser() && isValidId(projectId) && isValidId(issueId) &&
+                         isValidIssue(incoming()) &&
+                         canReadProjectContent(projectId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().status == 'aberta' &&
+                         incoming().commentsCount == 0 &&
+                         incoming().createdAt == request.time &&
+                         incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() && isValidId(projectId) && isValidId(issueId) &&
+                         isValidIssue(incoming()) &&
+                         canReadProjectContent(projectId) &&
+                         incoming().authorId == existing().authorId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt == request.time && (
+                           // Reopen or manage by Owner/Maintainer
+                           ((isProjectOwner(projectId) || isProjectMaintainer(projectId)) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'status', 'label', 'assigneeId', 'assigneeName', 'updatedAt'])) ||
+                           // Author can edit while not closed
+                           (existing().status != 'fechada' && existing().authorId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'status', 'label', 'updatedAt'])) ||
+                           // Contributor claims or releases an open issue
+                           (existing().status != 'fechada' && incoming().diff(existing()).affectedKeys().hasOnly(['assigneeId', 'assigneeName', 'status', 'updatedAt']) && (
+                             (existing().assigneeId == '' && incoming().assigneeId == request.auth.uid && incoming().status == 'em_progresso') ||
+                             (existing().assigneeId == request.auth.uid && incoming().assigneeId == '' && incoming().status == 'aberta')
+                           )) ||
+                           // Comment counter sync
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) && incoming().commentsCount == existing().commentsCount + 1)
+                         );
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(issueId) && isProjectOwner(projectId);
+
+        match /comments/{commentId} {
+          allow get: if isValidId(projectId) && isValidId(issueId) && isValidId(commentId) && canReadProjectContent(projectId);
+          allow list: if isValidId(projectId) && isValidId(issueId) && canReadProjectContent(projectId);
+          allow create: if isVerifiedUser() && isValidId(projectId) && isValidId(issueId) && isValidId(commentId) &&
+                           canReadProjectContent(projectId) &&
+                           exists(/databases/$(database)/documents/projects/$(projectId)/issues/$(issueId)) &&
+                           isValidComment(incoming()) &&
+                           incoming().authorId == request.auth.uid &&
+                           incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(issueId) && isValidId(commentId) &&
+                           (existing().authorId == request.auth.uid || isProjectOwner(projectId));
+        }
+      }
+
+      // 3e. Pull Requests
+      match /pullRequests/{prId} {
+        allow get: if isValidId(projectId) && isValidId(prId) && canReadProjectContent(projectId);
+        allow list: if isValidId(projectId) && canReadProjectContent(projectId);
+        allow create: if isVerifiedUser() && isValidId(projectId) && isValidId(prId) &&
+                         isValidPullRequest(incoming()) &&
+                         canReadProjectContent(projectId) &&
+                         exists(/databases/$(database)/documents/projects/$(projectId)/files/$(incoming().targetFileId)) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().status == 'aberto' &&
+                         incoming().commentsCount == 0 &&
+                         incoming().createdAt == request.time &&
+                         incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() && isValidId(projectId) && isValidId(prId) &&
+                         isValidPullRequest(incoming()) &&
+                         canReadProjectContent(projectId) &&
+                         existing().status == 'aberto' &&
+                         incoming().authorId == existing().authorId &&
+                         incoming().targetFileId == existing().targetFileId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt == request.time && (
+                           // Owner or Maintainer merges or closes PR
+                           ((isProjectOwner(projectId) || isProjectMaintainer(projectId)) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && incoming().status in ['mesclado', 'fechado']) ||
+                           // PR Author edits proposal or closes PR
+                           (existing().authorId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'proposedContent', 'updatedAt'])) ||
+                           (existing().authorId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && incoming().status == 'fechado') ||
+                           // Comment counter sync
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) && incoming().commentsCount == existing().commentsCount + 1)
+                         );
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(prId) && isProjectOwner(projectId);
+
+        match /comments/{commentId} {
+          allow get: if isValidId(projectId) && isValidId(prId) && isValidId(commentId) && canReadProjectContent(projectId);
+          allow list: if isValidId(projectId) && isValidId(prId) && canReadProjectContent(projectId);
+          allow create: if isVerifiedUser() && isValidId(projectId) && isValidId(prId) && isValidId(commentId) &&
+                           canReadProjectContent(projectId) &&
+                           exists(/databases/$(database)/documents/projects/$(projectId)/pullRequests/$(prId)) &&
+                           isValidComment(incoming()) &&
+                           incoming().authorId == request.auth.uid &&
+                           incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(prId) && isValidId(commentId) &&
+                           (existing().authorId == request.auth.uid || isProjectOwner(projectId));
+        }
+      }
+
+      // 3f. Technical Discussions
+      match /discussions/{discussionId} {
+        allow get: if isValidId(projectId) && isValidId(discussionId) && canReadProjectContent(projectId);
+        allow list: if isValidId(projectId) && canReadProjectContent(projectId);
+        allow create: if isVerifiedUser() && isValidId(projectId) && isValidId(discussionId) &&
+                         isValidDiscussion(incoming()) &&
+                         canReadProjectContent(projectId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().repliesCount == 0 &&
+                         incoming().createdAt == request.time &&
+                         incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() && isValidId(projectId) && isValidId(discussionId) &&
+                         isValidDiscussion(incoming()) &&
+                         canReadProjectContent(projectId) &&
+                         incoming().authorId == existing().authorId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt == request.time && (
+                           (existing().authorId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'category', 'updatedAt'])) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['repliesCount', 'updatedAt']) && incoming().repliesCount == existing().repliesCount + 1)
+                         );
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(discussionId) &&
+                         (existing().authorId == request.auth.uid || isProjectOwner(projectId));
+
+        match /replies/{replyId} {
+          allow get: if isValidId(projectId) && isValidId(discussionId) && isValidId(replyId) && canReadProjectContent(projectId);
+          allow list: if isValidId(projectId) && isValidId(discussionId) && canReadProjectContent(projectId);
+          allow create: if isVerifiedUser() && isValidId(projectId) && isValidId(discussionId) && isValidId(replyId) &&
+                           canReadProjectContent(projectId) &&
+                           exists(/databases/$(database)/documents/projects/$(projectId)/discussions/$(discussionId)) &&
+                           isValidComment(incoming()) &&
+                           incoming().authorId == request.auth.uid &&
+                           incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(discussionId) && isValidId(replyId) &&
+                           (existing().authorId == request.auth.uid || isProjectOwner(projectId));
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,318 @@
+{
+  "entities": {
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private user account record containing PII isolated from public profiles.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "DeveloperProfile": {
+      "title": "DeveloperProfile",
+      "description": "Public open-source contributor profile without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "handle": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "bio": { "type": "string", "maxLength": 320 },
+        "skills": { "type": "array" },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "githubUrl": { "type": "string", "maxLength": 200 },
+        "contributionsCount": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "handle", "bio", "skills", "avatarUrl", "githubUrl", "contributionsCount", "isPublic", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Open-source software repository hosted on OpenCode.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "language": { "type": "string", "enum": ["TypeScript", "Python", "Rust", "Go", "JavaScript", "C++", "Other"] },
+        "license": { "type": "string", "enum": ["MIT", "Apache-2.0", "GPL-3.0", "BSD-3-Clause", "MPL-2.0"] },
+        "difficulty": { "type": "string", "enum": ["iniciante", "intermediario", "avancado"] },
+        "tags": { "type": "array" },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerHandle": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "starsCount": { "type": "number" },
+        "openIssuesCount": { "type": "number" },
+        "contributorsCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "name", "description", "language", "license", "difficulty", "tags", "visibility", "ownerId", "ownerName", "ownerHandle", "starsCount", "openIssuesCount", "contributorsCount", "createdAt", "updatedAt"]
+    },
+    "ProjectMember": {
+      "title": "ProjectMember",
+      "description": "Collaborator or maintainer assigned to a project.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "handle": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["owner", "maintainer", "contributor"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "handle", "avatarUrl", "role", "joinedAt"]
+    },
+    "ProjectStar": {
+      "title": "ProjectStar",
+      "description": "Star vote by a user on a project.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "ProjectFile": {
+      "title": "ProjectFile",
+      "description": "Source code file stored inside a repository.",
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "language": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "content": { "type": "string", "maxLength": 50000 },
+        "lastUpdatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lastUpdatedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["path", "language", "content", "lastUpdatedBy", "lastUpdatedByName", "createdAt", "updatedAt"]
+    },
+    "ProjectIssue": {
+      "title": "ProjectIssue",
+      "description": "Task, bug report, or good-first-issue in a repository.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 4, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 4, "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["aberta", "em_progresso", "fechada"] },
+        "label": { "type": "string", "enum": ["good-first-issue", "bug", "feature", "docs", "refactor"] },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "assigneeId": { "type": "string", "maxLength": 128 },
+        "assigneeName": { "type": "string", "maxLength": 80 },
+        "commentsCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "status", "label", "authorId", "authorName", "assigneeId", "assigneeName", "commentsCount", "createdAt", "updatedAt"]
+    },
+    "PullRequest": {
+      "title": "PullRequest",
+      "description": "Collaborative code change proposal targeting a repository file.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 4, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 4, "maxLength": 3000 },
+        "targetFileId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetFilePath": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "originalContent": { "type": "string", "maxLength": 50000 },
+        "proposedContent": { "type": "string", "maxLength": 50000 },
+        "status": { "type": "string", "enum": ["aberto", "mesclado", "fechado"] },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "linkedIssueId": { "type": "string", "maxLength": 128 },
+        "commentsCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "targetFileId", "targetFilePath", "originalContent", "proposedContent", "status", "authorId", "authorName", "linkedIssueId", "commentsCount", "createdAt", "updatedAt"]
+    },
+    "CommentEntry": {
+      "title": "CommentEntry",
+      "description": "Comment or review reply on an issue, pull request, or discussion.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorAvatar": { "type": "string", "maxLength": 500 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorAvatar", "body", "createdAt"]
+    },
+    "Discussion": {
+      "title": "Discussion",
+      "description": "Technical discussion or RFC thread inside a project.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 4, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 4, "maxLength": 4000 },
+        "category": { "type": "string", "enum": ["arquitetura", "duvida", "rfc", "anuncio"] },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "repliesCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "category", "authorId", "authorName", "repliesCount", "createdAt", "updatedAt"]
+    },
+    "UserProvider": {
+      "title": "UserProvider",
+      "description": "Custom AI provider configuration saved by a developer (without raw API key secrets).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "protocol": { "type": "string", "enum": ["google-gemini", "openai-compatible", "anthropic", "ollama"] },
+        "baseUrl": { "type": "string", "minLength": 5, "maxLength": 240 },
+        "envVarName": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "enabled": { "type": "boolean" },
+        "models": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "protocol", "baseUrl", "envVarName", "enabled", "models", "createdAt", "updatedAt"]
+    },
+    "CodingSession": {
+      "title": "CodingSession",
+      "description": "Saved coding session metadata owned by a developer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "providerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "modelId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "agentId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "mode": { "type": "string", "enum": ["build", "plan"] },
+        "messageCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "providerId", "modelId", "agentId", "mode", "messageCount", "createdAt", "updatedAt"]
+    },
+    "SessionMessage": {
+      "title": "SessionMessage",
+      "description": "Individual message turn inside a coding session.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 30000 },
+        "agentName": { "type": "string", "maxLength": 80 },
+        "modelUsed": { "type": "string", "maxLength": 128 },
+        "providerName": { "type": "string", "maxLength": 80 },
+        "patchFilePath": { "type": "string", "maxLength": 160 },
+        "patchSummary": { "type": "string", "maxLength": 300 },
+        "patchContent": { "type": "string", "maxLength": 50000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "content", "agentName", "modelUsed", "providerName", "patchFilePath", "patchSummary", "patchContent", "createdAt"]
+    },
+    "ProjectMemory": {
+      "title": "ProjectMemory",
+      "description": "Evolving architectural memory learned by DRAGÃO AZUL - BLUE.",
+      "type": "object",
+      "properties": {
+        "projectGoal": { "type": "string", "maxLength": 400 },
+        "stack": { "type": "array" },
+        "conventions": { "type": "array" },
+        "decisions": { "type": "array" },
+        "recentChanges": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectGoal", "stack", "conventions", "decisions", "recentChanges", "updatedAt"]
+    },
+    "AutonomousSettings": {
+      "title": "AutonomousSettings",
+      "description": "Autonomous permission flags for DRAGÃO AZUL - BLUE.",
+      "type": "object",
+      "properties": {
+        "autoApplyPatches": { "type": "boolean" },
+        "autoCreateFiles": { "type": "boolean" },
+        "multiAgentCollaboration": { "type": "boolean" },
+        "autoRadarSelect": { "type": "boolean" },
+        "autoRadarFailover": { "type": "boolean" },
+        "autoLearnMemory": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["autoApplyPatches", "autoCreateFiles", "multiAgentCollaboration", "autoRadarSelect", "autoRadarFailover", "autoLearnMemory", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Private user PII document accessible strictly to the owning authenticated user."
+    },
+    "/users/{userId}/providers/{providerId}": {
+      "schema": { "$ref": "#/entities/UserProvider" },
+      "description": "User-added AI provider definitions owned strictly by the authenticated user."
+    },
+    "/users/{userId}/codingSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CodingSession" },
+      "description": "User-saved coding agent sessions owned strictly by the authenticated user."
+    },
+    "/users/{userId}/projectMemory/{memoryId}": {
+      "schema": { "$ref": "#/entities/ProjectMemory" },
+      "description": "Evolving project intelligence memory owned strictly by the user."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AutonomousSettings" },
+      "description": "Autonomous permissions settings owned strictly by the user."
+    },
+    "/users/{userId}/codingSessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SessionMessage" },
+      "description": "Ordered message turns in a coding session."
+    },
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/DeveloperProfile" },
+      "description": "Public developer profile for community discovery without PII."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Open-source repositories with metadata and aggregate counters."
+    },
+    "/projects/{projectId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/ProjectMember" },
+      "description": "Project collaborators and maintainers."
+    },
+    "/projects/{projectId}/stars/{userId}": {
+      "schema": { "$ref": "#/entities/ProjectStar" },
+      "description": "Individual star records keyed by user ID."
+    },
+    "/projects/{projectId}/files/{fileId}": {
+      "schema": { "$ref": "#/entities/ProjectFile" },
+      "description": "Repository source files."
+    },
+    "/projects/{projectId}/issues/{issueId}": {
+      "schema": { "$ref": "#/entities/ProjectIssue" },
+      "description": "Repository issues and good-first-issue tasks."
+    },
+    "/projects/{projectId}/issues/{issueId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CommentEntry" },
+      "description": "Comments on a repository issue."
+    },
+    "/projects/{projectId}/pullRequests/{prId}": {
+      "schema": { "$ref": "#/entities/PullRequest" },
+      "description": "Code change pull requests targeting repository files."
+    },
+    "/projects/{projectId}/pullRequests/{prId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CommentEntry" },
+      "description": "Code review comments on a pull request."
+    },
+    "/projects/{projectId}/discussions/{discussionId}": {
+      "schema": { "$ref": "#/entities/Discussion" },
+      "description": "Technical RFC and community discussions."
+    },
+    "/projects/{projectId}/discussions/{discussionId}/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/CommentEntry" },
+      "description": "Replies to a technical discussion."
+    }
+  }
+}

@@ -1,0 +1,157 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --dragao-bg: #f8fafc;
+  --dragao-surface: #ffffff;
+  --dragao-surface-alt: #f1f5f9;
+  --dragao-border: rgba(15, 23, 42, 0.1);
+  --dragao-accent: #2563eb;
+  --dragao-accent-soft: rgba(37, 99, 235, 0.12);
+  --dragao-accent-glow: rgba(37, 99, 235, 0.24);
+  --dragao-text: #0f172a;
+  --dragao-muted: #64748b;
+
+  --dragao-grid-opacity: 0.04;
+  --dragao-glass-blur: 14px;
+  --dragao-glow-strength: 1;
+  --editor-font-size: 13px;
+  --editor-line-height: 1.65;
+}
+
+.dark {
+  --dragao-bg: #060a14;
+  --dragao-surface: #0c1322;
+  --dragao-surface-alt: #111b30;
+  --dragao-border: rgba(148, 163, 184, 0.16);
+  --dragao-accent: #3b82f6;
+  --dragao-accent-soft: rgba(59, 130, 246, 0.14);
+  --dragao-accent-glow: rgba(56, 189, 248, 0.28);
+  --dragao-text: #f1f5f9;
+  --dragao-muted: #94a3b8;
+}
+
+@theme {
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--dragao-bg);
+    color: var(--dragao-text);
+    font-family: var(--font-sans);
+    transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+/* Futuristic Surface & Plugin Architecture */
+.dragao-shell {
+  position: relative;
+  min-height: 100vh;
+  background-color: var(--dragao-bg);
+  color: var(--dragao-text);
+}
+
+.dragao-shell[data-plugin-grid="true"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(circle at 18% 12%, var(--dragao-accent-soft) 0%, transparent 45%),
+    radial-gradient(circle at 82% 85%, var(--dragao-accent-soft) 0%, transparent 40%),
+    linear-gradient(to right, rgba(148, 163, 184, var(--dragao-grid-opacity)) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, var(--dragao-grid-opacity)) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+}
+
+.dragao-shell > * {
+  position: relative;
+  z-index: 1;
+}
+
+.dragao-surface {
+  background-color: var(--dragao-surface);
+  border-color: var(--dragao-border);
+}
+
+.dragao-surface-alt {
+  background-color: var(--dragao-surface-alt);
+  border-color: var(--dragao-border);
+}
+
+.dragao-shell[data-plugin-glass="true"] .dragao-glass {
+  background-color: color-mix(in srgb, var(--dragao-surface) 80%, transparent);
+  backdrop-filter: blur(var(--dragao-glass-blur));
+  -webkit-backdrop-filter: blur(var(--dragao-glass-blur));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.dragao-shell[data-plugin-glow="true"] .dragao-glow-focus:focus-within,
+.dragao-shell[data-plugin-glow="true"] .dragao-glow-active {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--dragao-accent) 45%, transparent),
+    0 8px 28px -10px color-mix(in srgb, var(--dragao-accent-glow) calc(var(--dragao-glow-strength) * 100%), transparent);
+}
+
+.dragao-shell[data-plugin-zen="true"] .dragao-zen-subtle {
+  opacity: 0.88;
+}
+
+.dragao-shell[data-plugin-zen="true"] {
+  letter-spacing: 0.008em;
+}
+
+.dragao-accent-btn {
+  background-color: var(--dragao-accent);
+  color: #ffffff;
+  transition: filter 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dragao-accent-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.dragao-accent-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.dragao-editor-input {
+  font-family: var(--font-mono);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
