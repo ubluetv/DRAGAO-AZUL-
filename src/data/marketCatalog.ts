@@ -250,57 +250,350 @@ export const DEFAULT_AUTONOMOUS_PERMISSIONS: AutonomousPermissions = {
 };
 
 export const INITIAL_PROJECT_MEMORY: ProjectMemory = {
-  projectGoal: 'Construir módulos TypeScript confiáveis, testados e prontos para produção.',
-  stack: ['TypeScript'],
-  conventions: ['Tipagem estrita sem any', 'Funções puras com validação explícita de entrada'],
-  decisions: [],
-  recentChanges: [],
+  projectGoal:
+    'Construir e evoluir a experiência 3D Bluewhite com paisagem do Céu, Nuvem 3D no centro e Porta interativa estilo game.',
+  stack: ['HTML5', 'Canvas 3D', 'CSS3', 'JavaScript'],
+  conventions: ['Zero dependências externas quebradas', 'Movimentação fluida estilo game (WASD / Setas / Toque)'],
+  decisions: ['Tema oficial Bluewhite Céu com nuvem volumétrica central e porta de boas-vindas'],
+  recentChanges: ['Projeto inicial Bluewhite 3D carregado no workspace.'],
   updatedAt: new Date().toISOString(),
 };
 
 export const STARTER_WORKSPACE_FILES: WorkspaceFile[] = [
   {
-    id: 'file-order-ts',
-    path: 'src/orderService.ts',
-    language: 'TypeScript',
-    content: `export interface OrderItem {
-  sku: string;
-  quantity: number;
-  unitPriceCents: number;
-}
+    id: 'file-index-html',
+    path: 'index.html',
+    language: 'HTML',
+    content: `<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bluewhite · Céu &amp; Porta na Nuvem 3D</title>
+    <link rel="stylesheet" href="src/styles/bluewhite.css" />
+  </head>
+  <body>
+    <canvas id="skyCanvas" aria-label="Paisagem 3D do Céu Bluewhite"></canvas>
 
-export interface OrderSummary {
-  subtotalCents: number;
-  discountCents: number;
-  totalCents: number;
-}
+    <header class="hud-top">
+      <div>
+        <strong>Bluewhite</strong>
+        <span id="distanceLabel">Distância até a Porta: 12.0 m</span>
+      </div>
+      <span class="hint">Use W A S D / Setas ou arraste para caminhar até a Porta</span>
+    </header>
 
-export function calculateOrderTotal(items: OrderItem[], couponPercent = 0): OrderSummary {
-  const subtotalCents = items.reduce((acc, item) => {
-    return acc + item.quantity * item.unitPriceCents;
-  }, 0);
+    <div class="hud-controls">
+      <button type="button" data-move="left">◀</button>
+      <button type="button" data-move="forward" class="primary">▲ Avançar</button>
+      <button type="button" data-move="backward">▼</button>
+      <button type="button" data-move="right">▶</button>
+      <button type="button" id="enterDoorBtn">Abrir Porta</button>
+    </div>
 
-  const discountCents = Math.round(subtotalCents * (couponPercent / 100));
-  const totalCents = subtotalCents - discountCents;
+    <div id="welcomeOverlay" class="welcome-modal hidden" role="dialog" aria-modal="true">
+      <div class="welcome-card">
+        <p class="kicker">Portal Bluewhite 3D</p>
+        <h1>Bem vindo ao Bluewhite</h1>
+        <p>Você caminhou pela nuvem celeste e atravessou a porta principal.</p>
+        <button type="button" id="replayBtn" class="primary">Explorar novamente</button>
+      </div>
+    </div>
 
-  return {
-    subtotalCents,
-    discountCents,
-    totalCents,
-  };
-}
+    <script src="src/skyScene.js"></script>
+  </body>
+</html>
 `,
   },
   {
-    id: 'file-validator-ts',
-    path: 'src/validator.ts',
-    language: 'TypeScript',
-    content: `export function isValidEmail(email: string): boolean {
-  return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email.trim());
+    id: 'file-skyscene-js',
+    path: 'src/skyScene.js',
+    language: 'JavaScript',
+    content: `// Cena interativa estilo game: Paisagem do Céu, Nuvem 3D central e Porta no topo
+const canvas = document.getElementById('skyCanvas');
+const ctx = canvas.getContext('2d');
+const distanceLabel = document.getElementById('distanceLabel');
+const welcomeOverlay = document.getElementById('welcomeOverlay');
+const enterDoorBtn = document.getElementById('enterDoorBtn');
+const replayBtn = document.getElementById('replayBtn');
+
+const state = {
+  x: 0,
+  z: 12,
+  yaw: 0,
+  doorOpen: 0,
+  entered: false,
+  keys: {},
+  move: { forward: 0, strafe: 0 },
+  dragging: false,
+  lastX: 0,
+};
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+window.addEventListener('keydown', (e) => {
+  state.keys[e.code] = true;
+  if (e.code === 'KeyE' && state.z < 4) openAndEnter();
+});
+window.addEventListener('keyup', (e) => {
+  state.keys[e.code] = false;
+});
+
+canvas.addEventListener('pointerdown', (e) => {
+  state.dragging = true;
+  state.lastX = e.clientX;
+});
+window.addEventListener('pointermove', (e) => {
+  if (!state.dragging) return;
+  state.yaw -= (e.clientX - state.lastX) * 0.004;
+  state.lastX = e.clientX;
+});
+window.addEventListener('pointerup', () => {
+  state.dragging = false;
+});
+
+document.querySelectorAll('[data-move]').forEach((btn) => {
+  const dir = btn.getAttribute('data-move');
+  const setMove = (active) => {
+    state.move.forward = active && dir === 'forward' ? 1 : active && dir === 'backward' ? -1 : 0;
+    state.move.strafe = active && dir === 'right' ? 1 : active && dir === 'left' ? -1 : 0;
+  };
+  btn.addEventListener('pointerdown', () => setMove(true));
+  btn.addEventListener('pointerup', () => setMove(false));
+  btn.addEventListener('pointerleave', () => setMove(false));
+});
+
+function openAndEnter() {
+  state.z = 0.2;
+  state.entered = true;
+  welcomeOverlay.classList.remove('hidden');
 }
 
-export function clampNumber(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
+enterDoorBtn.addEventListener('click', openAndEnter);
+replayBtn.addEventListener('click', () => {
+  state.x = 0;
+  state.z = 12;
+  state.yaw = 0;
+  state.doorOpen = 0;
+  state.entered = false;
+  welcomeOverlay.classList.add('hidden');
+});
+
+function project(wx, wy, wz) {
+  const dx = wx - state.x;
+  const dz = wz - state.z;
+  const cos = Math.cos(-state.yaw);
+  const sin = Math.sin(-state.yaw);
+  const rx = dx * cos - dz * sin;
+  const rz = dx * sin + dz * cos;
+  if (rz <= 0.25) return null;
+  const scale = (canvas.height * 0.85) / rz;
+  return {
+    sx: canvas.width / 2 + rx * scale,
+    sy: canvas.height * 0.56 - wy * scale,
+    scale,
+    depth: rz,
+  };
+}
+
+let lastTime = performance.now();
+function frame(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  if (!state.entered) {
+    let fwd = state.move.forward;
+    let strafe = state.move.strafe;
+    if (state.keys.KeyW || state.keys.ArrowUp) fwd += 1;
+    if (state.keys.KeyS || state.keys.ArrowDown) fwd -= 1;
+    if (state.keys.KeyD || state.keys.ArrowRight) strafe += 1;
+    if (state.keys.KeyA || state.keys.ArrowLeft) strafe -= 1;
+
+    const speed = 5.4 * dt;
+    state.z -= Math.cos(state.yaw) * fwd * speed - Math.sin(state.yaw) * strafe * speed;
+    state.x += Math.sin(state.yaw) * fwd * speed + Math.cos(state.yaw) * strafe * speed;
+    state.x = Math.max(-4.5, Math.min(4.5, state.x));
+    state.z = Math.max(0.2, Math.min(14.5, state.z));
+
+    if (state.z <= 1.1) {
+      openAndEnter();
+    }
+  }
+
+  state.doorOpen += ((state.z < 3.4 || state.entered ? 1 : 0) - state.doorOpen) * Math.min(1, dt * 5);
+  distanceLabel.textContent = 'Distância até a Porta: ' + Math.max(0, state.z - 0.5).toFixed(1) + ' m';
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+  skyGrad.addColorStop(0, '#0284c7');
+  skyGrad.addColorStop(0.55, '#7dd3fc');
+  skyGrad.addColorStop(1, '#f8fbff');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Nuvem 3D Central em camadas volumétricas
+  const cloudPuffs = [
+    [-2.4, -0.45, 0.5, 2.2],
+    [2.4, -0.45, 0.5, 2.2],
+    [-1.4, -0.35, 2.6, 1.9],
+    [1.4, -0.35, 2.6, 1.9],
+    [0, -0.5, 0.1, 3.2],
+    [0, -0.55, 5.0, 2.1],
+    [0, -0.6, 8.2, 1.8],
+  ];
+  cloudPuffs.forEach(([cx, cy, cz, r]) => {
+    const p = project(cx, cy, cz);
+    if (!p) return;
+    const rad = r * p.scale * 0.72;
+    const g = ctx.createRadialGradient(p.sx, p.sy - rad * 0.2, rad * 0.1, p.sx, p.sy, rad);
+    g.addColorStop(0, 'rgba(255,255,255,0.98)');
+    g.addColorStop(0.7, 'rgba(240,249,255,0.92)');
+    g.addColorStop(1, 'rgba(219,234,254,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(p.sx, p.sy, rad, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Porta sobre a Nuvem (moldura + arco + folhas que abrem)
+  const doorBase = project(0, 0.15, 0);
+  if (doorBase) {
+    const dw = 2.4 * doorBase.scale;
+    const dh = 3.2 * doorBase.scale;
+    const x = doorBase.sx - dw / 2;
+    const y = doorBase.sy - dh;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#0284c7';
+    ctx.lineWidth = Math.max(2, doorBase.scale * 0.08);
+    ctx.fillRect(x - dw * 0.12, y, dw * 1.24, dh);
+    ctx.strokeRect(x - dw * 0.12, y, dw * 1.24, dh);
+
+    // Luz do portal Bluewhite
+    const glow = ctx.createLinearGradient(x, y, x, y + dh);
+    glow.addColorStop(0, '#e0f2fe');
+    glow.addColorStop(1, '#38bdf8');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x, y + dh * 0.06, dw, dh * 0.94);
+
+    // Duas folhas da porta abrindo conforme proximidade
+    const leafW = (dw / 2) * (1 - state.doorOpen * 0.86);
+    ctx.fillStyle = '#0369a1';
+    ctx.fillRect(x, y + dh * 0.06, leafW, dh * 0.94);
+    ctx.fillRect(x + dw - leafW, y + dh * 0.06, leafW, dh * 0.94);
+  }
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+`,
+  },
+  {
+    id: 'file-bluewhite-css',
+    path: 'src/styles/bluewhite.css',
+    language: 'CSS',
+    content: `* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  background: #eef5ff;
+  color: #0b1d39;
+}
+
+#skyCanvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  cursor: grab;
+}
+
+.hud-top {
+  position: fixed;
+  top: 14px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(2, 132, 199, 0.2);
+  font-size: 13px;
+}
+
+.hud-top span {
+  margin-left: 10px;
+  color: #0369a1;
+  font-family: monospace;
+}
+
+.hud-controls {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(2, 132, 199, 0.2);
+}
+
+button {
+  border: 1px solid rgba(15, 42, 82, 0.14);
+  background: #ffffff;
+  color: #0b1d39;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.primary {
+  background: #0284c7;
+  color: #ffffff;
+  border-color: #0284c7;
+}
+
+.welcome-modal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(11, 29, 57, 0.35);
+}
+
+.welcome-modal.hidden {
+  display: none;
+}
+
+.welcome-card {
+  max-width: 420px;
+  background: #ffffff;
+  padding: 28px;
+  border-radius: 16px;
+  text-align: center;
+  border: 1px solid #bae6fd;
+}
+
+.kicker {
+  font-size: 12px;
+  color: #0284c7;
+  font-family: monospace;
+  margin: 0 0 6px;
 }
 `,
   },
@@ -308,15 +601,16 @@ export function clampNumber(value: number, min: number, max: number): number {
     id: 'file-readme-md',
     path: 'README.md',
     language: 'Markdown',
-    content: `# Projeto no DRAGÃO AZUL - BLUE
+    content: `# Bluewhite · Projeto Inicial 3D no DRAGÃO AZUL - BLUE
 
-Este workspace conta com os **4 Agentes Profundos da casa DRAGÃO AZUL**:
-1. **Blue Architect** — Arquitetura e contratos
-2. **Blue Core** — Implementação multi-arquivo
-3. **Blue Shield** — Auditoria de segurança e bugs
-4. **Blue Forge** — Testes e memória evolutiva
+Este é o projeto inicial **Bluewhite Céu**:
+- **Paisagem do Céu** com gradiente azul-branco atmosférico
+- **Nuvem 3D** central interativa com **Porta** no topo
+- **Movimentação estilo game** (WASD / Setas / Arrastar / Botões)
+- Ao atravessar a porta: **"Bem vindo ao Bluewhite"**
 
-Ative o modo **Equipe Completa (4 Agentes)** para que eles trabalhem em conjunto de forma autônoma, aplicando melhorias e evoluindo a inteligência do projeto a cada avanço.
+Você também pode clicar em **Abrir Pasta** no painel esquerdo para carregar qualquer projeto do seu computador e avançar com os **4 Agentes Pioneiros**.
 `,
   },
 ];
+

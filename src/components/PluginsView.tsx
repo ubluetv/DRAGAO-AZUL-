@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, Palette, RotateCcw, Sliders, Sparkles, Type } from 'lucide-react';
+import { Check, KeyRound, Palette, RotateCcw, Sliders, Sparkles, Type } from 'lucide-react';
 import {
   DEFAULT_VISUAL_SETTINGS,
   FUTURISTIC_THEMES,
@@ -13,6 +13,7 @@ interface PluginsViewProps {
   settings: VisualEnvironmentSettings;
   onChangeSettings: (next: VisualEnvironmentSettings) => void;
   onOpenCommandPalette: () => void;
+  onOpenTokenStudio: () => void;
 }
 
 const CATEGORY_LABELS: Record<'todos' | PluginCategory, string> = {
@@ -26,6 +27,7 @@ export function PluginsView({
   settings,
   onChangeSettings,
   onOpenCommandPalette,
+  onOpenTokenStudio,
 }: PluginsViewProps) {
   const [categoryFilter, setCategoryFilter] = useState<'todos' | PluginCategory>('todos');
 
@@ -86,6 +88,14 @@ export function PluginsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenTokenStudio}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-blue-500/40 text-blue-600 dark:text-blue-400 rounded-lg hover:bg-blue-500/10 transition-colors whitespace-nowrap"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            Estúdio de Tokens &amp; Troca de IA
+          </button>
           {settings.enabledPlugins['plugin-command-palette'] && (
             <button
               type="button"
@@ -295,57 +305,120 @@ export function PluginsView({
               })}
             </div>
 
-            {/* Editor Typography Scale Controls */}
-            <div className="rounded-xl border dragao-surface p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="space-y-1.5 block">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-slate-700 dark:text-slate-300">
-                    Tamanho do código
-                  </span>
-                  <span className="font-mono tabular-nums text-blue-600 dark:text-blue-400">
-                    {settings.editorFontSize}px
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={11}
-                  max={17}
-                  step={1}
-                  value={settings.editorFontSize}
-                  onChange={(e) =>
-                    onChangeSettings({
-                      ...settings,
-                      editorFontSize: Number(e.target.value),
-                    })
-                  }
-                  className="w-full accent-blue-600"
-                />
-              </label>
+            {/* Editor & UI Typography Scale Controls */}
+            <div className="rounded-xl border dragao-surface p-4 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className="space-y-1.5 block">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      Tamanho do código
+                    </span>
+                    <span className="font-mono tabular-nums text-blue-600 dark:text-blue-400">
+                      {settings.editorFontSize}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={11}
+                    max={17}
+                    step={0.5}
+                    value={settings.editorFontSize}
+                    onChange={(e) =>
+                      onChangeSettings({
+                        ...settings,
+                        editorFontSize: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-blue-600"
+                  />
+                </label>
 
-              <label className="space-y-1.5 block">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-slate-700 dark:text-slate-300">
-                    Altura de linha
+                <label className="space-y-1.5 block">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      Altura de linha
+                    </span>
+                    <span className="font-mono tabular-nums text-blue-600 dark:text-blue-400">
+                      {settings.editorLineHeight.toFixed(2)}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1.4}
+                    max={2.0}
+                    step={0.05}
+                    value={settings.editorLineHeight}
+                    onChange={(e) =>
+                      onChangeSettings({
+                        ...settings,
+                        editorLineHeight: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-blue-600"
+                  />
+                </label>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200/60 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Escala da interface
                   </span>
-                  <span className="font-mono tabular-nums text-blue-600 dark:text-blue-400">
-                    {settings.editorLineHeight.toFixed(2)}
-                  </span>
+                  <div className="flex items-center gap-1 p-0.5 dragao-surface-alt border rounded-md">
+                    {[
+                      { label: '95%', val: 0.95 },
+                      { label: '100%', val: 1 },
+                      { label: '105%', val: 1.05 },
+                    ].map((opt) => {
+                      const active = Math.abs((settings.uiFontScale ?? 1) - opt.val) < 0.01;
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() =>
+                            onChangeSettings({ ...settings, uiFontScale: opt.val })
+                          }
+                          className={`px-2 py-1 text-[11px] font-mono tabular-nums rounded transition-colors ${
+                            active
+                              ? 'dragao-accent-btn'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <input
-                  type="range"
-                  min={1.4}
-                  max={2.0}
-                  step={0.05}
-                  value={settings.editorLineHeight}
-                  onChange={(e) =>
-                    onChangeSettings({
-                      ...settings,
-                      editorLineHeight: Number(e.target.value),
-                    })
-                  }
-                  className="w-full accent-blue-600"
-                />
-              </label>
+
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Ligaduras de código
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.codeLigatures !== false}
+                    onClick={() =>
+                      onChangeSettings({
+                        ...settings,
+                        codeLigatures: settings.codeLigatures === false,
+                      })
+                    }
+                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                      settings.codeLigatures !== false
+                        ? 'bg-blue-600'
+                        : 'bg-slate-300 dark:bg-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                        settings.codeLigatures !== false ? 'translate-x-4.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </label>
+              </div>
             </div>
           </div>
         </div>
@@ -495,6 +568,47 @@ export function PluginsView({
                       className="w-full accent-blue-600"
                     />
                   </label>
+                )}
+
+                {enabled && plugin.id === 'plugin-token-studio' && (
+                  <div className="pt-3 border-t border-slate-200/60 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <span className="text-[11px] text-slate-600 dark:text-slate-300">
+                        Modo Economia de Tokens
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={Boolean(settings.compactContextTokens)}
+                        onClick={() =>
+                          onChangeSettings({
+                            ...settings,
+                            compactContextTokens: !settings.compactContextTokens,
+                          })
+                        }
+                        className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                          settings.compactContextTokens
+                            ? 'bg-blue-600'
+                            : 'bg-slate-300 dark:bg-slate-700'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                            settings.compactContextTokens ? 'translate-x-4.5' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={onOpenTokenStudio}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 border border-blue-500/40 rounded-lg hover:bg-blue-500/10"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      Abrir Gerador de Tokens
+                    </button>
+                  </div>
                 )}
               </div>
             );

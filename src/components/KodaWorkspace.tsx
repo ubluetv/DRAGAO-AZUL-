@@ -1,25 +1,38 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Brain,
   Check,
+  Cloud,
   Command,
   Copy,
   Download,
+  ExternalLink,
+  Eye,
   FileCode2,
+  FolderOpen,
   GitCompare,
+  Globe,
   History,
+  KeyRound,
   Layers,
   LogOut,
+  Monitor,
   Moon,
   Palette,
   Plus,
   Radar,
+  RefreshCw,
+  Rocket,
   RotateCcw,
   Send,
+  Smartphone,
   Sparkles,
   Sun,
+  Tablet,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { DRAGAO_DEEP_AGENTS } from '../data/marketCatalog';
@@ -32,6 +45,8 @@ import type {
   ChatMessage,
   DeepAgentSpec,
   FilePatch,
+  HandoffTokenRecord,
+  PreviewPublishResult,
   ProjectMemory,
   RadarScanReport,
   VisualEnvironmentSettings,
@@ -69,6 +84,16 @@ interface KodaWorkspaceProps {
   onOpenPlugins: () => void;
   onOpenSessions: () => void;
   onOpenCommandPalette: () => void;
+  onOpenTokenStudio: () => void;
+  onOpenDeployHub: () => void;
+  onOpenPCInstaller: () => void;
+  onCreateStarterIndexHtml: () => void;
+  previewInfo: PreviewPublishResult | null;
+  publishingPreview: boolean;
+  onPublishPreview: () => Promise<PreviewPublishResult | null>;
+  activeHandoffToken: HandoffTokenRecord | null;
+  onClearHandoffToken: () => void;
+  onSwitchToPioneers: () => void;
   memory: ProjectMemory;
   onUpdateMemory: (next: ProjectMemory) => void;
   onResetMemory: () => void;
@@ -76,6 +101,12 @@ interface KodaWorkspaceProps {
   visualSettings: VisualEnvironmentSettings;
   darkMode: boolean;
   onToggleDarkMode: () => void;
+  openedFolderName: string | null;
+  folderNotice: string | null;
+  onDismissFolderNotice: () => void;
+  onTriggerOpenFolder: () => void;
+  onOpenBluewhitePortal: () => void;
+  onContinueOpenedProject: () => void;
 }
 
 export function KodaWorkspace({
@@ -109,6 +140,16 @@ export function KodaWorkspace({
   onOpenPlugins,
   onOpenSessions,
   onOpenCommandPalette,
+  onOpenTokenStudio,
+  onOpenDeployHub,
+  onOpenPCInstaller,
+  onCreateStarterIndexHtml,
+  previewInfo,
+  publishingPreview,
+  onPublishPreview,
+  activeHandoffToken,
+  onClearHandoffToken,
+  onSwitchToPioneers,
   memory,
   onUpdateMemory,
   onResetMemory,
@@ -116,9 +157,19 @@ export function KodaWorkspace({
   visualSettings,
   darkMode,
   onToggleDarkMode,
+  openedFolderName,
+  folderNotice,
+  onDismissFolderNotice,
+  onTriggerOpenFolder,
+  onOpenBluewhitePortal,
+  onContinueOpenedProject,
 }: KodaWorkspaceProps) {
   const { user, profile, loginWithGoogle, logout } = useAuth();
-  const [centerTab, setCenterTab] = useState<'editor' | 'diff' | 'memory'>('editor');
+  const [centerTab, setCenterTab] = useState<'editor' | 'diff' | 'preview' | 'memory'>('editor');
+  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [previewNonce, setPreviewNonce] = useState(0);
+  const [previewErrors, setPreviewErrors] = useState<string[]>([]);
+  const [copiedPreviewUrl, setCopiedPreviewUrl] = useState(false);
   const [previewPatch, setPreviewPatch] = useState<{
     messageId: string;
     patch: FilePatch;
@@ -174,6 +225,9 @@ export function KodaWorkspace({
   const showCommandPalettePlugin = Boolean(
     visualSettings.enabledPlugins['plugin-command-palette'],
   );
+  const showTokenStudioPlugin = Boolean(
+    visualSettings.enabledPlugins['plugin-token-studio'] ?? true,
+  );
 
   const symbols = useMemo(() => {
     if (!activeFile || !showSymbolsPlugin) return [];
@@ -188,6 +242,112 @@ export function KodaWorkspace({
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, sending]);
+
+  // Listen to runtime errors reported by sandboxed preview iframe
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const payload = event.data as { source?: string; message?: string } | null;
+      if (!payload || payload.source !== 'dragao-preview' || !payload.message) return;
+      setPreviewErrors((prev) =>
+        prev.includes(payload.message!) ? prev : [...prev.slice(-4), payload.message!],
+      );
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  const hasCustomIndexHtml = useMemo(
+    () => files.some((f) => f.path === 'index.html' || f.path === 'public/index.html'),
+    [files],
+  );
+
+  const previewSrcDoc = useMemo(() => {
+    const errorHookScript = `<script>
+(function(){
+  function report(msg){
+    try { window.parent.postMessage({ source: 'dragao-preview', message: String(msg) }, '*'); } catch (e) {}
+  }
+  window.addEventListener('error', function(ev){
+    report((ev && ev.message ? ev.message : 'Erro de execucao') + (ev && ev.lineno ? ' (linha ' + ev.lineno + ')' : ''));
+  });
+  window.addEventListener('unhandledrejection', function(ev){
+    report('Promise rejeitada: ' + (ev && ev.reason ? (ev.reason.message || ev.reason) : 'erro desconhecido'));
+  });
+  var origErr = console.error;
+  console.error = function(){
+    try { report(Array.prototype.slice.call(arguments).join(' ')); } catch (e) {}
+    return origErr.apply(console, arguments);
+  };
+})();
+</script>`;
+
+    const indexFile =
+      files.find((f) => f.path === 'index.html') ||
+      files.find((f) => f.path === 'public/index.html');
+
+    const cssBlocks = files
+      .filter((f) => f.path.endsWith('.css'))
+      .map((f) => `<style data-file="${f.path.replace(/"/g, '')}">\n${f.content}\n</style>`)
+      .join('\n');
+
+    const jsBlocks = files
+      .filter((f) => f.path.endsWith('.js'))
+      .map((f) => `<script data-file="${f.path.replace(/"/g, '')}">\n${f.content}\n</script>`)
+      .join('\n');
+
+    if (indexFile) {
+      let html = indexFile.content;
+      if (/<head[^>]*>/i.test(html)) {
+        html = html.replace(/<head([^>]*)>/i, `<head$1>${errorHookScript}\n${cssBlocks}`);
+      } else {
+        html = `${errorHookScript}\n${cssBlocks}\n${html}`;
+      }
+      if (/<\/body>/i.test(html)) {
+        html = html.replace(/<\/body>/i, `${jsBlocks}\n</body>`);
+      } else {
+        html = `${html}\n${jsBlocks}`;
+      }
+      return html;
+    }
+
+    const escHtml = (s: string) =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const fileCards = files
+      .map(
+        (f) =>
+          `<div class="card"><div class="meta"><strong>${escHtml(f.path)}</strong><span>${escHtml(f.language)} · ${f.content.split('\n').length} linhas</span></div><pre>${escHtml(f.content.slice(0, 650))}${f.content.length > 650 ? '\n...' : ''}</pre></div>`,
+      )
+      .join('');
+
+    return `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+${errorHookScript}
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #070d1b; color: #e2e8f0; padding: 20px; }
+  .banner { border: 1px solid rgba(59,130,246,0.35); background: rgba(15,23,42,0.85); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .banner h1 { margin: 0 0 6px; font-size: 16px; color: #f8fafc; }
+  .banner p { margin: 0; font-size: 12px; color: #94a3b8; line-height: 1.5; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .card { border: 1px solid rgba(51,65,85,0.8); background: rgba(15,23,42,0.7); border-radius: 10px; padding: 12px; }
+  .meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: #60a5fa; margin-bottom: 8px; font-family: monospace; }
+  .meta span { color: #94a3b8; }
+  pre { margin: 0; font-size: 11px; color: #cbd5e1; white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow: auto; }
+</style>
+${cssBlocks}
+</head>
+<body>
+  <div class="banner">
+    <h1>Pré-visualização do Projeto — DRAGÃO AZUL - BLUE</h1>
+    <p>${escHtml(memory.projectGoal)} · Clique em <strong>Criar index.html inicial</strong> na barra superior ou peça aos agentes para construir sua página Web.</p>
+  </div>
+  <div class="grid">${fileCards}</div>
+  ${jsBlocks}
+</body>
+</html>`;
+  }, [files, memory.projectGoal, previewNonce]);
 
   const diffResult = useMemo(() => {
     if (!previewPatch) return null;
@@ -232,6 +392,8 @@ export function KodaWorkspace({
       tsx: 'TypeScript',
       js: 'JavaScript',
       jsx: 'JavaScript',
+      html: 'HTML',
+      htm: 'HTML',
       py: 'Python',
       go: 'Go',
       rs: 'Rust',
@@ -316,19 +478,46 @@ export function KodaWorkspace({
         <div className="p-3.5 space-y-5">
           {/* Files Section */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between px-2">
+            <div className="flex items-center justify-between gap-2 px-2">
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Arquivos
               </span>
-              <button
-                type="button"
-                onClick={() => setAddingFile((v) => !v)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Novo
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onTriggerOpenFolder}
+                  title="Abrir uma pasta do computador para continuar o projeto"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  Pasta
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddingFile((v) => !v)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Novo
+                </button>
+              </div>
             </div>
+
+            {openedFolderName && (
+              <div className="mx-1 px-2.5 py-2 rounded-lg border border-sky-500/35 bg-sky-500/10 space-y-1.5">
+                <div className="flex items-center justify-between gap-1 text-[11px] font-mono text-sky-800 dark:text-sky-200">
+                  <span className="truncate">Pasta: {openedFolderName}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={onContinueOpenedProject}
+                  className="dragao-accent-btn w-full px-2 py-1 rounded text-[11px] font-medium flex items-center justify-center gap-1.5"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  Avançar projeto
+                </button>
+              </div>
+            )}
 
             {addingFile && (
               <form onSubmit={handleCreateFileSubmit} className="px-1 py-1 space-y-1.5">
@@ -416,7 +605,7 @@ export function KodaWorkspace({
             >
               <span className="flex items-center gap-1.5 truncate">
                 <Layers className="w-3.5 h-3.5 shrink-0" />
-                <span>Equipe (4 Agentes)</span>
+                <span>Pioneiros (4 Agentes)</span>
               </span>
               <span className="font-mono text-[11px] opacity-90">
                 {teamMode ? 'ON' : 'OFF'}
@@ -451,6 +640,19 @@ export function KodaWorkspace({
                 );
               })}
             </div>
+
+            {showTokenStudioPlugin && (
+              <button
+                type="button"
+                onClick={onOpenTokenStudio}
+                className="w-full px-2.5 py-1.5 rounded-md text-[11px] font-medium text-blue-600 dark:text-blue-400 border border-blue-500/30 hover:bg-blue-500/10 transition-colors flex items-center justify-between gap-2"
+              >
+                <span className="flex items-center gap-1.5 truncate">
+                  <ArrowRightLeft className="w-3.5 h-3.5 shrink-0" />
+                  <span>Gerar Token / Trocar IA</span>
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Evolving Project Memory & Quick Shortcuts */}
@@ -517,8 +719,44 @@ export function KodaWorkspace({
           </div>
         </div>
 
-        {/* Left Rail Footer: Theme & Account Sync */}
-        <div className="p-3.5 border-t border-slate-200/70 dark:border-slate-800/80 space-y-2.5">
+        {/* Left Rail Footer: Portal 3D, PC Setup, Deploy & Account Sync */}
+        <div className="p-3.5 border-t border-slate-200/70 dark:border-slate-800/80 space-y-2">
+          <button
+            type="button"
+            onClick={onOpenBluewhitePortal}
+            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium text-sky-700 dark:text-sky-300 border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 transition-colors"
+          >
+            <span className="flex items-center gap-1.5">
+              <Cloud className="w-3.5 h-3.5" />
+              <span>Portal Bluewhite Céu 3D</span>
+            </span>
+            <Sparkles className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenPCInstaller}
+            className="dragao-accent-btn w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors"
+          >
+            <span className="flex items-center gap-1.5">
+              <Monitor className="w-3.5 h-3.5" />
+              <span>Instalar no PC / Setup</span>
+            </span>
+            <Download className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenDeployHub}
+            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium text-blue-600 dark:text-blue-400 border border-blue-500/35 hover:bg-blue-500/10 transition-colors"
+          >
+            <span className="flex items-center gap-1.5">
+              <Globe className="w-3.5 h-3.5" />
+              <span>Servidores &amp; Push</span>
+            </span>
+            <Rocket className="w-3.5 h-3.5" />
+          </button>
+
           <button
             type="button"
             onClick={onToggleDarkMode}
@@ -603,6 +841,18 @@ export function KodaWorkspace({
               >
                 Editor
               </button>
+              <button
+                type="button"
+                onClick={() => setCenterTab('preview')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded transition-colors ${
+                  centerTab === 'preview'
+                    ? 'dragao-accent-btn'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Eye className="w-3 h-3" />
+                Prévia
+              </button>
               {previewPatch && (
                 <button
                   type="button"
@@ -638,6 +888,18 @@ export function KodaWorkspace({
               >
                 <Command className="w-3.5 h-3.5" />
                 Comandos
+              </button>
+            )}
+
+            {showTokenStudioPlugin && (
+              <button
+                type="button"
+                onClick={onOpenTokenStudio}
+                title="Gerador de Tokens & Revezamento de IAs"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs text-blue-600 dark:text-blue-400 border border-blue-500/40 rounded-md hover:bg-blue-500/10"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                Tokens
               </button>
             )}
 
@@ -679,6 +941,33 @@ export function KodaWorkspace({
             )}
           </div>
         </div>
+
+        {/* Folder Loaded Notice Banner */}
+        {folderNotice && (
+          <div className="px-4 py-2 border-b border-sky-500/35 bg-sky-500/10 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-900 dark:text-sky-100">
+            <div className="flex items-center gap-2 min-w-0">
+              <FolderOpen className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+              <span className="truncate">{folderNotice}</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onContinueOpenedProject}
+                className="dragao-accent-btn px-2.5 py-1 rounded text-[11px] font-medium"
+              >
+                Avançar com Pioneiros
+              </button>
+              <button
+                type="button"
+                onClick={onDismissFolderNotice}
+                aria-label="Fechar aviso da pasta"
+                className="p-1 text-slate-500 hover:text-slate-900 dark:hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Plugin: Code Symbols Outline Bar */}
         {centerTab === 'editor' && showSymbolsPlugin && symbols.length > 0 && (
@@ -843,6 +1132,167 @@ export function KodaWorkspace({
                   ))}
                 </ol>
               )}
+            </div>
+          </div>
+        ) : centerTab === 'preview' ? (
+          <div className="flex-1 flex flex-col overflow-hidden">
+            {/* Preview Controls Bar */}
+            <div className="px-4 py-2.5 dragao-surface-alt border-b border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-1 p-0.5 dragao-surface border rounded-md">
+                <button
+                  type="button"
+                  onClick={() => setPreviewViewport('desktop')}
+                  title="Desktop"
+                  className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded ${
+                    previewViewport === 'desktop'
+                      ? 'dragao-accent-btn'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <Monitor className="w-3 h-3" />
+                  Desktop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewViewport('tablet')}
+                  title="Tablet (768px)"
+                  className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded ${
+                    previewViewport === 'tablet'
+                      ? 'dragao-accent-btn'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <Tablet className="w-3 h-3" />
+                  Tablet
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewViewport('mobile')}
+                  title="Mobile (390px)"
+                  className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded ${
+                    previewViewport === 'mobile'
+                      ? 'dragao-accent-btn'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <Smartphone className="w-3 h-3" />
+                  Mobile
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {!hasCustomIndexHtml && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCreateStarterIndexHtml();
+                      setPreviewNonce((n) => n + 1);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium border border-slate-200 dark:border-slate-700 rounded-md text-slate-700 dark:text-slate-200 hover:bg-slate-500/10"
+                  >
+                    <Plus className="w-3 h-3" />
+                    Criar index.html inicial
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewErrors([]);
+                    setPreviewNonce((n) => n + 1);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium border border-slate-200 dark:border-slate-700 rounded-md text-slate-700 dark:text-slate-200 hover:bg-slate-500/10"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  Atualizar
+                </button>
+
+                <button
+                  type="button"
+                  disabled={publishingPreview}
+                  onClick={onPublishPreview}
+                  className="dragao-accent-btn inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md disabled:opacity-50"
+                >
+                  <Globe className="w-3 h-3" />
+                  {publishingPreview
+                    ? 'Publicando...'
+                    : previewInfo
+                      ? 'Sincronizar link na rede'
+                      : 'Publicar link ao vivo'}
+                </button>
+
+                {previewInfo && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = previewInfo.previewUrl.startsWith('http')
+                          ? previewInfo.previewUrl
+                          : `${window.location.origin}${previewInfo.previewUrl}`;
+                        navigator.clipboard.writeText(url);
+                        setCopiedPreviewUrl(true);
+                        setTimeout(() => setCopiedPreviewUrl(false), 1600);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs border border-slate-200 dark:border-slate-700 rounded-md text-slate-700 dark:text-slate-200 hover:bg-slate-500/10"
+                    >
+                      {copiedPreviewUrl ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                      {copiedPreviewUrl ? 'Copiado' : 'Copiar URL'}
+                    </button>
+                    <a
+                      href={previewInfo.previewUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-600 dark:text-blue-400 border border-blue-500/40 rounded-md hover:bg-blue-500/10"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      Abrir
+                    </a>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {previewErrors.length > 0 && (
+              <div className="px-4 py-2 border-b border-red-500/35 bg-red-500/10 flex flex-wrap items-center justify-between gap-2 text-xs text-red-700 dark:text-red-300">
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate font-mono">{previewErrors[previewErrors.length - 1]}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSendPrompt(
+                      `Corrija este erro capturado na pré-visualização ao vivo do projeto: ${previewErrors.join(' | ')}`,
+                    )
+                  }
+                  className="px-2.5 py-1 text-[11px] font-medium rounded bg-red-600 text-white hover:bg-red-700 shrink-0"
+                >
+                  Corrigir com DRAGÃO AZUL
+                </button>
+              </div>
+            )}
+
+            <div className="flex-1 overflow-auto p-3 dragao-surface flex justify-center">
+              <div
+                className="h-full min-h-[440px] rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white overflow-hidden transition-all"
+                style={{
+                  width:
+                    previewViewport === 'mobile'
+                      ? '390px'
+                      : previewViewport === 'tablet'
+                        ? '768px'
+                        : '100%',
+                  maxWidth: '100%',
+                }}
+              >
+                <iframe
+                  key={previewNonce}
+                  title="Pré-visualização ao vivo DRAGÃO AZUL"
+                  sandbox="allow-scripts"
+                  srcDoc={previewSrcDoc}
+                  className="w-full h-full min-h-[440px] border-0"
+                />
+              </div>
             </div>
           </div>
         ) : centerTab === 'diff' && previewPatch && diffResult ? (
@@ -1041,7 +1491,11 @@ export function KodaWorkspace({
           <div className="flex items-center justify-between gap-2">
             <div className="text-xs text-slate-500 dark:text-slate-400 truncate flex items-center gap-1.5">
               <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
-                {teamMode ? 'Equipe 4 Agentes' : selectedAgent.name}
+                {teamMode
+                  ? 'Pioneiros DRAGÃO AZUL'
+                  : activeHandoffToken
+                    ? 'IA Externa em Continuação'
+                    : selectedAgent.name}
               </span>
               <span aria-hidden="true">·</span>
               <span
@@ -1061,30 +1515,53 @@ export function KodaWorkspace({
               </span>
             </div>
 
-            {/* Build / Plan OpenCode Mode Switch */}
-            <div className="flex items-center gap-0.5 p-0.5 dragao-surface-alt border rounded-md shrink-0">
-              <button
-                type="button"
-                onClick={() => onChangeMode('build')}
-                className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors ${
-                  mode === 'build'
-                    ? 'dragao-accent-btn'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                Build
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeMode('plan')}
-                className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors ${
-                  mode === 'plan'
-                    ? 'bg-slate-900 dark:bg-slate-700 text-white'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                Plan
-              </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!teamMode && (
+                <button
+                  type="button"
+                  onClick={onSwitchToPioneers}
+                  className="px-2 py-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 border border-blue-500/35 rounded hover:bg-blue-500/10"
+                >
+                  4 Pioneiros
+                </button>
+              )}
+
+              {showTokenStudioPlugin && (
+                <button
+                  type="button"
+                  onClick={onOpenTokenStudio}
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded hover:bg-slate-500/10"
+                >
+                  <ArrowRightLeft className="w-3 h-3" />
+                  Trocar IA
+                </button>
+              )}
+
+              {/* Build / Plan OpenCode Mode Switch */}
+              <div className="flex items-center gap-0.5 p-0.5 dragao-surface-alt border rounded-md shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onChangeMode('build')}
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors ${
+                    mode === 'build'
+                      ? 'dragao-accent-btn'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Build
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeMode('plan')}
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors ${
+                    mode === 'plan'
+                      ? 'bg-slate-900 dark:bg-slate-700 text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Plan
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1152,6 +1629,12 @@ export function KodaWorkspace({
                 {msg.failoverUsed && (
                   <p className="text-[11px] text-amber-600 dark:text-amber-400">
                     Radar redirecionou automaticamente para a rota saudável principal.
+                  </p>
+                )}
+
+                {msg.handoffStage === 'external-continuation' && (
+                  <p className="text-[11px] font-mono text-blue-600 dark:text-blue-400">
+                    Continuação executada via Token de Continuidade
                   </p>
                 )}
 
@@ -1252,6 +1735,32 @@ export function KodaWorkspace({
                     </div>
                   </div>
                 )}
+
+                {msg.role === 'assistant' && !msg.errorFlag && (msg.tokenUsage || (showTokenStudioPlugin && msg.agentSteps && msg.agentSteps.length >= 4)) && (
+                  <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    {msg.tokenUsage ? (
+                      <span>
+                        {msg.tokenUsage.totalTokens} tokens · entrada {msg.tokenUsage.promptTokens} / saída {msg.tokenUsage.outputTokens}
+                        {msg.tokenUsage.savedTokensEstimate > 0
+                          ? ` · -${msg.tokenUsage.savedTokensEstimate} economizados`
+                          : ''}
+                      </span>
+                    ) : (
+                      <span />
+                    )}
+
+                    {showTokenStudioPlugin && msg.agentSteps && msg.agentSteps.length >= 4 && (
+                      <button
+                        type="button"
+                        onClick={onOpenTokenStudio}
+                        className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline font-sans font-medium"
+                      >
+                        <ArrowRightLeft className="w-3 h-3" />
+                        Passar bastão para outra IA
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ))
           )}
@@ -1283,9 +1792,25 @@ export function KodaWorkspace({
           onSubmit={handleSend}
           className="p-3.5 border-t border-slate-200/70 dark:border-slate-800/80 dragao-surface space-y-2"
         >
+          {activeHandoffToken && (
+            <div className="px-2.5 py-1.5 rounded-md border border-blue-500/35 bg-blue-500/10 flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-mono tabular-nums text-blue-700 dark:text-blue-300 truncate">
+                Token {activeHandoffToken.tokenCode} anexado · ~{activeHandoffToken.estimatedTokens} tokens
+              </span>
+              <button
+                type="button"
+                onClick={onClearHandoffToken}
+                className="text-slate-500 hover:text-red-500 shrink-0"
+              >
+                Remover
+              </button>
+            </div>
+          )}
+
           <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
             <span className="font-mono truncate">
               Contexto: @{activeFile?.path || 'workspace'}
+              {visualSettings.compactContextTokens ? ' · Economia ON' : ''}
             </span>
             <span>Enter envia · Shift+Enter quebra linha</span>
           </div>

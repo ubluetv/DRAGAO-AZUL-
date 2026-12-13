@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Command, FileCode2, Palette, Radar, Sliders, Type, X, Zap } from 'lucide-react';
+import { Command, FileCode2, KeyRound, Palette, Radar, Sliders, Type, X, Zap } from 'lucide-react';
 import {
   FUTURISTIC_THEMES,
   MONO_FONTS,
@@ -17,7 +17,7 @@ interface CommandAction {
   category: string;
   label: string;
   detail: string;
-  icon: 'file' | 'theme' | 'font' | 'plugin' | 'action' | 'radar';
+  icon: 'file' | 'theme' | 'font' | 'plugin' | 'action' | 'radar' | 'token';
   run: () => void;
 }
 
@@ -32,6 +32,10 @@ interface CommandPaletteModalProps {
   onScanRadar: () => Promise<void>;
   onActivateTeamMode: () => void;
   onNewSession: () => void;
+  onOpenTokenStudio: () => void;
+  onOpenPCInstaller?: () => void;
+  onTriggerOpenFolder?: () => void;
+  onOpenBluewhitePortal?: () => void;
 }
 
 export function CommandPaletteModal({
@@ -45,6 +49,10 @@ export function CommandPaletteModal({
   onScanRadar,
   onActivateTeamMode,
   onNewSession,
+  onOpenTokenStudio,
+  onOpenPCInstaller,
+  onTriggerOpenFolder,
+  onOpenBluewhitePortal,
 }: CommandPaletteModalProps) {
   const [query, setQuery] = useState('');
 
@@ -56,6 +64,17 @@ export function CommandPaletteModal({
 
   const actions = useMemo<CommandAction[]>(() => {
     const list: CommandAction[] = [
+      {
+        id: 'act-token-studio',
+        category: 'Tokens',
+        label: 'Abrir Gerador de Tokens & Trocar de IA (Pioneiros → Externa)',
+        detail: 'Gerar Token de Continuidade, Design Tokens CSS/JSON ou passar bastão',
+        icon: 'token',
+        run: () => {
+          onOpenTokenStudio();
+          onClose();
+        },
+      },
       {
         id: 'act-team',
         category: 'Agentes',
@@ -98,6 +117,50 @@ export function CommandPaletteModal({
         icon: 'plugin',
         run: () => {
           onNavigate('plugins');
+          onClose();
+        },
+      },
+      {
+        id: 'nav-deploy',
+        category: 'Servidores',
+        label: 'Abrir Servidores de Internet, Preview & Push Multi-Site',
+        detail: 'Prévia ao vivo e Push para GitHub, Cloudflare, Render, Vercel e Netlify',
+        icon: 'action',
+        run: () => {
+          onNavigate('deploy');
+          onClose();
+        },
+      },
+      {
+        id: 'act-pc-installer',
+        category: 'Desktop',
+        label: 'Instalar DRAGÃO AZUL no PC / Baixar Setup Windows',
+        detail: 'App Desktop nativo e instalador Windows (.bat / .ps1) + Linux/macOS',
+        icon: 'action',
+        run: () => {
+          onOpenPCInstaller?.();
+          onClose();
+        },
+      },
+      {
+        id: 'act-open-folder',
+        category: 'Pasta',
+        label: 'Abrir Pasta Local do Computador',
+        detail: 'Carregar projeto existente no Workspace e avançar com os 4 Pioneiros',
+        icon: 'file',
+        run: () => {
+          onTriggerOpenFolder?.();
+          onClose();
+        },
+      },
+      {
+        id: 'act-bluewhite-portal',
+        category: 'Portal 3D',
+        label: 'Entrar no Portal 3D Bluewhite (Céu, Nuvem & Porta)',
+        detail: 'Explorar a cena 3D interativa com movimento de jogo',
+        icon: 'action',
+        run: () => {
+          onOpenBluewhitePortal?.();
           onClose();
         },
       },
@@ -202,6 +265,10 @@ export function CommandPaletteModal({
     onScanRadar,
     onActivateTeamMode,
     onNewSession,
+    onOpenTokenStudio,
+    onOpenPCInstaller,
+    onTriggerOpenFolder,
+    onOpenBluewhitePortal,
     onClose,
   ]);
 
@@ -226,6 +293,7 @@ export function CommandPaletteModal({
     if (kind === 'font') return <Type className="w-4 h-4 text-amber-500" />;
     if (kind === 'plugin') return <Sliders className="w-4 h-4 text-sky-500" />;
     if (kind === 'radar') return <Radar className="w-4 h-4 text-blue-500" />;
+    if (kind === 'token') return <KeyRound className="w-4 h-4 text-blue-500" />;
     return <Zap className="w-4 h-4 text-blue-500" />;
   };
 

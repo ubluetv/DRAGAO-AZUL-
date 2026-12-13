@@ -112,6 +112,8 @@ export interface ChatMessage {
   patches?: FilePatch[];
   patchesApplied?: boolean;
   agentSteps?: AgentStepLog[];
+  tokenUsage?: TokenUsageStats;
+  handoffStage?: 'pioneers' | 'external-continuation';
   errorFlag?: boolean;
 }
 
@@ -130,6 +132,7 @@ export type KodaView =
   | 'workspace'
   | 'agents'
   | 'radar'
+  | 'deploy'
   | 'plugins'
   | 'permissions'
   | 'sessions';
@@ -188,10 +191,31 @@ export interface VisualEnvironmentSettings {
   monoFontId: string;
   editorFontSize: number;
   editorLineHeight: number;
+  uiFontScale: number;
+  codeLigatures: boolean;
   enabledPlugins: Record<string, boolean>;
   gridOpacity: number;
   glassBlurPx: number;
   glowStrength: number;
+  compactContextTokens: boolean;
+}
+
+export interface TokenUsageStats {
+  promptTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  savedTokensEstimate: number;
+  exactFromProvider: boolean;
+}
+
+export interface HandoffTokenRecord {
+  tokenCode: string;
+  createdAt: string;
+  originEngine: string;
+  targetGoal: string;
+  filesIncluded: string[];
+  summaryText: string;
+  estimatedTokens: number;
 }
 
 export interface CodeSymbolItem {
@@ -206,3 +230,40 @@ export interface CodeDiagnostic {
   message: string;
 }
 
+export type DeployTargetId =
+  | 'github'
+  | 'render'
+  | 'cloudflare'
+  | 'vercel'
+  | 'netlify'
+  | 'railway'
+  | 'fly';
+
+export interface DeployTargetStatus {
+  id: DeployTargetId;
+  name: string;
+  category: 'git' | 'cloud' | 'edge';
+  envVars: string[];
+  configured: boolean;
+  supportsDirectPush: boolean;
+  description: string;
+  configFileName: string;
+}
+
+export interface DeployPushResult {
+  ok: boolean;
+  targetId: DeployTargetId;
+  status: 'pushed' | 'triggered' | 'manifest_only' | 'error';
+  message: string;
+  url?: string;
+  details?: string[];
+  timestamp: string;
+}
+
+export interface PreviewPublishResult {
+  previewId: string;
+  previewUrl: string;
+  fileCount: number;
+  hasCustomIndexHtml: boolean;
+  updatedAt: string;
+}

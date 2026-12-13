@@ -1,14 +1,25 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { WifiOff } from 'lucide-react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { BluewhitePortal3D } from './components/BluewhitePortal3D';
 import { KodaTopBar } from './components/KodaTopBar';
 import { KodaWorkspace } from './components/KodaWorkspace';
 import { AgentsCatalogView } from './components/AgentsCatalogView';
 import { RadarView } from './components/RadarView';
+import { DeployHubView } from './components/DeployHubView';
 import { PluginsView } from './components/PluginsView';
 import { PermissionsView } from './components/PermissionsView';
 import { SessionsView } from './components/SessionsView';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
+import { TokenHandoffModal } from './components/TokenHandoffModal';
+import { PCInstallerModal } from './components/PCInstallerModal';
+import { useOnlineStatus } from './hooks/usePWAInstall';
+import {
+  openFolderWithNativePicker,
+  readFolderFromFileList,
+  type OpenedFolderBundle,
+} from './utils/folderLoader';
 import {
   BUILTIN_PROVIDERS,
   DEFAULT_AUTONOMOUS_PERMISSIONS,
@@ -37,6 +48,7 @@ import {
   loadLocalWorkspaceFiles,
   orchestrateAgents,
   persistSessionTurn,
+  publishLivePreview,
   runRadarNetworkScan,
   saveFirestoreMemory,
   saveFirestorePermissions,
@@ -56,7 +68,9 @@ import type {
   CodingSession,
   DeepAgentSpec,
   FilePatch,
+  HandoffTokenRecord,
   KodaView,
+  PreviewPublishResult,
   ProjectMemory,
   RadarScanReport,
   VisualEnvironmentSettings,
@@ -86,8 +100,18 @@ function guessLanguage(path: string): string {
 
 function DragaoAzulShell() {
   const { user, authReady } = useAuth();
+  const isOnline = useOnlineStatus();
   const [activeView, setActiveView] = useState<KodaView>('workspace');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [tokenModalOpen, setTokenModalOpen] = useState(false);
+  const [pcInstallerOpen, setPcInstallerOpen] = useState(false);
+  const [showPortal3D, setShowPortal3D] = useState(true);
+  const [openedFolderName, setOpenedFolderName] = useState<string | null>(null);
+  const [folderNotice, setFolderNotice] = useState<string | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const [activeHandoffToken, setActiveHandoffToken] = useState<HandoffTokenRecord | null>(null);
+  const [previewInfo, setPreviewInfo] = useState<PreviewPublishResult | null>(null);
+  const [publishingPreview, setPublishingPreview] = useState(false);
 
   // Futuristic Theme, Fonts & Visual Plugins Engine
   const [visualSettings, setVisualSettings] = useState<VisualEnvironmentSettings>(() =>
@@ -114,7 +138,7 @@ function DragaoAzulShell() {
 
   const handleToggleDarkMode = useCallback(() => {
     if (darkMode) {
-      handleUpdateVisualSettings({ ...visualSettings, themeId: 'polar-lab' });
+      handleUpdateVisualSettings({ ...visualSettings, themeId: 'bluewhite-sky' });
     } else {
       handleUpdateVisualSettings({
         ...visualSettings,
@@ -152,8 +176,13 @@ function DragaoAzulShell() {
     root.style.setProperty('--font-display', uiPair.displayFamily);
     root.style.setProperty('--font-sans', uiPair.bodyFamily);
     root.style.setProperty('--font-mono', monoFont.family);
+    root.style.setProperty('--ui-font-scale', String(visualSettings.uiFontScale ?? 1));
     root.style.setProperty('--editor-font-size', `${visualSettings.editorFontSize}px`);
     root.style.setProperty('--editor-line-height', String(visualSettings.editorLineHeight));
+    root.style.setProperty(
+      '--editor-ligatures',
+      visualSettings.codeLigatures === false ? 'none' : 'normal',
+    );
     root.style.setProperty('--dragao-grid-opacity', String(visualSettings.gridOpacity));
     root.style.setProperty('--dragao-glass-blur', `${visualSettings.glassBlurPx}px`);
     root.style.setProperty('--dragao-glow-strength', String(visualSettings.glowStrength));
@@ -485,9 +514,23 @@ function DragaoAzulShell() {
     );
   };
 
-  const handleSendPrompt = async (text: string) => {
+  const handleSendPrompt = async (
+    text: string,
+    overrides?: {
+      providerIdOverride?: string;
+      modelIdOverride?: string;
+      teamModeOverride?: boolean;
+      handoffOverride?: HandoffTokenRecord | null;
+    },
+  ) => {
+    const effectiveProviderId = overrides?.providerIdOverride ?? selectedProviderId;
+    const effectiveModelId = overrides?.modelIdOverride ?? selectedModelId;
+    const effectiveTeamMode = overrides?.teamModeOverride ?? teamMode;
+    const effectiveHandoff =
+      overrides?.handoffOverride !== undefined ? overrides.handoffOverride : activeHandoffToken;
+
     const provider =
-      allProviders.find((p) => p.id === selectedProviderId) ?? allProviders[0];
+      allProviders.find((p) => p.id === effectiveProviderId) ?? allProviders[0];
     const activeFile = files.find((f) => f.id === activeFileId) ?? files[0];
 
     const userMsg: ChatMessage = {
@@ -505,22 +548,33 @@ function DragaoAzulShell() {
     try {
       const result = await orchestrateAgents({
         provider,
-        modelId: selectedModelId,
+        modelId: effectiveModelId,
         agentId: selectedAgent.id,
         agentName: selectedAgent.name,
-        teamMode,
+        teamMode: effectiveTeamMode,
         mode,
         messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
         files,
         activeFilePath: activeFile?.path || '',
         projectMemory: memory,
         permissions,
+        compactContext: Boolean(visualSettings.compactContextTokens),
+        handoffTokenContext: effectiveHandoff?.summaryText,
       });
 
-      if (teamMode) {
+      if (effectiveHandoff) {
+        setActiveHandoffToken(null);
+      }
+
+      if (effectiveTeamMode) {
         appendAudit(
           'team_run',
-          `Equipe 4 Agentes executada via ${result.routedProviderName} (${result.modelUsed}).`,
+          `Pioneiros DRAGÃO AZUL executados via ${result.routedProviderName} (${result.modelUsed}).`,
+        );
+      } else if (effectiveHandoff) {
+        appendAudit(
+          'team_run',
+          `Continuação com ${result.routedProviderName} (${result.modelUsed}) usando token ${effectiveHandoff.tokenCode}.`,
         );
       }
 
@@ -568,7 +622,11 @@ function DragaoAzulShell() {
         role: 'assistant',
         content: result.reply,
         createdAt: new Date().toISOString(),
-        agentName: teamMode ? 'Equipe DRAGÃO AZUL (4 Agentes)' : selectedAgent.shortLabel,
+        agentName: effectiveTeamMode
+          ? 'Pioneiros DRAGÃO AZUL (4 Agentes)'
+          : effectiveHandoff
+            ? `Continuação · ${provider.name}`
+            : selectedAgent.shortLabel,
         modelUsed: result.modelUsed,
         providerName: result.routedProviderName,
         failoverUsed: result.failoverUsed,
@@ -576,6 +634,12 @@ function DragaoAzulShell() {
         patches: result.patches,
         patchesApplied: shouldAutoApply,
         agentSteps: result.agentSteps,
+        tokenUsage: result.tokenUsage,
+        handoffStage: effectiveTeamMode
+          ? 'pioneers'
+          : effectiveHandoff
+            ? 'external-continuation'
+            : undefined,
       };
 
       const finalMessages = [...nextMessages, assistantMsg];
@@ -587,7 +651,7 @@ function DragaoAzulShell() {
         title: nextMessages[0]?.content.slice(0, 72) || 'Sessão DRAGÃO AZUL',
         providerId: provider.id,
         modelId: result.modelUsed,
-        agentId: teamMode ? 'team-4' : selectedAgent.id,
+        agentId: effectiveTeamMode ? 'team-4' : selectedAgent.id,
         mode,
         updatedAt: new Date().toISOString(),
         messages: finalMessages,
@@ -616,8 +680,8 @@ function DragaoAzulShell() {
         role: 'assistant',
         content: errorText,
         createdAt: new Date().toISOString(),
-        agentName: teamMode ? 'Equipe DRAGÃO AZUL' : selectedAgent.shortLabel,
-        modelUsed: selectedModelId,
+        agentName: effectiveTeamMode ? 'Pioneiros DRAGÃO AZUL' : selectedAgent.shortLabel,
+        modelUsed: effectiveModelId,
         providerName: provider.name,
         errorFlag: true,
       };
@@ -660,6 +724,188 @@ function DragaoAzulShell() {
   const handleResetFiles = () => {
     setFiles(STARTER_WORKSPACE_FILES);
     setActiveFileId(STARTER_WORKSPACE_FILES[0].id);
+    setOpenedFolderName(null);
+    setFolderNotice(null);
+  };
+
+  const handleCreateOrUpdateFile = (path: string, language: string, content: string) => {
+    setFiles((prev) => {
+      const idx = prev.findIndex((f) => f.path === path);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = { ...next[idx], content };
+        setActiveFileId(next[idx].id);
+        return next;
+      }
+      const created: WorkspaceFile = {
+        id: makeSafeId('file'),
+        path,
+        language,
+        content,
+      };
+      setActiveFileId(created.id);
+      return [...prev, created];
+    });
+    appendAudit('file_created', `Design tokens salvos em ${path}.`);
+  };
+
+  const handlePublishPreview = useCallback(async (): Promise<PreviewPublishResult | null> => {
+    setPublishingPreview(true);
+    try {
+      const result = await publishLivePreview(files, previewInfo?.previewId);
+      setPreviewInfo(result);
+      appendAudit(
+        'radar_route',
+        `Prévia ao vivo publicada (${result.fileCount} arquivos) em ${result.previewUrl}.`,
+      );
+      return result;
+    } catch {
+      return null;
+    } finally {
+      setPublishingPreview(false);
+    }
+  }, [files, previewInfo?.previewId, appendAudit]);
+
+  const handleCreateStarterIndexHtml = useCallback(() => {
+    const htmlContent = `<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Projeto DRAGÃO AZUL - BLUE</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 0; min-height: 100vh; display: grid; place-items: center; background: #040914; color: #f8fafc; }
+      main { max-width: 560px; padding: 32px; border-radius: 16px; border: 1px solid rgba(56,189,248,0.35); background: rgba(15,23,42,0.85); }
+      h1 { margin: 0 0 8px; font-size: 24px; color: #38bdf8; }
+      p { margin: 0 0 18px; color: #cbd5e1; line-height: 1.5; }
+      button { background: #2563eb; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font-weight: 600; cursor: pointer; }
+      button:hover { background: #1d4ed8; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>DRAGÃO AZUL - BLUE · Web Starter</h1>
+      <p>Edite este arquivo no Workspace ou peça aos 4 Agentes Pioneiros para evoluir sua aplicação.</p>
+      <button type="button" onclick="document.getElementById('status').textContent = 'Interação ativa em ' + new Date().toLocaleTimeString()">Testar interação</button>
+      <p id="status" style="margin-top: 14px; font-family: monospace; color: #34d399;"></p>
+    </main>
+  </body>
+</html>
+`;
+    handleCreateOrUpdateFile('index.html', 'HTML', htmlContent);
+  }, []);
+
+  const handleAskPioneersPrepareDeploy = useCallback(() => {
+    setTeamMode(true);
+    setMode('build');
+    setActiveView('workspace');
+    handleSendPrompt(
+      'Revise os arquivos atuais, valide tipagem, garanta que exista um index.html pronto para produção e configure os manifestos de deploy necessários.',
+      { teamModeOverride: true },
+    );
+  }, [handleSendPrompt]);
+
+  const handleSwitchToPioneers = () => {
+    setTeamMode(true);
+    setMode('build');
+    setActiveView('workspace');
+    appendAudit('team_run', 'Retomou os 4 Agentes Pioneiros DRAGÃO AZUL.');
+  };
+
+  const applyOpenedFolderBundle = useCallback(
+    (bundle: OpenedFolderBundle) => {
+      if (bundle.files.length === 0) {
+        setFolderNotice(
+          `Nenhum arquivo de código editável foi encontrado em "${bundle.folderName}".`,
+        );
+        setShowPortal3D(false);
+        setActiveView('workspace');
+        return;
+      }
+      setFiles(bundle.files);
+      setActiveFileId(bundle.files[0]?.id ?? '');
+      handleUpdateMemory(bundle.suggestedMemory);
+      setOpenedFolderName(bundle.folderName);
+      setPreviewInfo(null);
+      setShowPortal3D(false);
+      setActiveView('workspace');
+      const skippedText =
+        bundle.skippedCount > 0 ? ` · ${bundle.skippedCount} ignorados` : '';
+      setFolderNotice(
+        `Pasta "${bundle.folderName}" aberta (${bundle.files.length} arquivos · Stack: ${bundle.inferredStack.join(', ')}${skippedText}).`,
+      );
+      appendAudit(
+        'file_created',
+        `Pasta local "${bundle.folderName}" carregada (${bundle.files.length} arquivos).`,
+      );
+    },
+    [appendAudit],
+  );
+
+  const handleTriggerOpenFolder = useCallback(async () => {
+    try {
+      const bundle = await openFolderWithNativePicker(memory);
+      if (bundle) {
+        applyOpenedFolderBundle(bundle);
+        return;
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      // Fallback to directory <input webkitdirectory> inside sandboxed iframes or unsupported browsers
+    }
+    folderInputRef.current?.click();
+  }, [memory, applyOpenedFolderBundle]);
+
+  const handleFolderInputChange = useCallback(
+    async (e: ChangeEvent<HTMLInputElement>) => {
+      const fileList = e.target.files;
+      if (!fileList || fileList.length === 0) return;
+      try {
+        const bundle = await readFolderFromFileList(fileList, memory);
+        applyOpenedFolderBundle(bundle);
+      } finally {
+        e.target.value = '';
+      }
+    },
+    [memory, applyOpenedFolderBundle],
+  );
+
+  const handleContinueOpenedProject = useCallback(() => {
+    setTeamMode(true);
+    setMode('build');
+    setActiveView('workspace');
+    const targetName = openedFolderName || 'projeto aberto';
+    handleSendPrompt(
+      `Analise toda a estrutura da pasta local "${targetName}" (${files.length} arquivos carregados no Workspace), mapeie o que já está implementado e proponha + execute os próximos avanços de código mantendo total compatibilidade com o projeto existente.`,
+      { teamModeOverride: true },
+    );
+  }, [openedFolderName, files.length, handleSendPrompt]);
+
+  const handleSwitchToExternalAI = (
+    providerId: string,
+    modelId: string,
+    handoff: HandoffTokenRecord,
+    promptNow?: string,
+  ) => {
+    setSelectedProviderId(providerId);
+    setSelectedModelId(modelId);
+    setTeamMode(false);
+    setActiveHandoffToken(handoff);
+    setActiveView('workspace');
+    appendAudit(
+      'team_run',
+      `Passou o bastão dos Pioneiros para ${providerId} (${modelId}) via ${handoff.tokenCode}.`,
+    );
+    if (promptNow) {
+      handleSendPrompt(promptNow, {
+        providerIdOverride: providerId,
+        modelIdOverride: modelId,
+        teamModeOverride: false,
+        handoffOverride: handoff,
+      });
+    }
   };
 
   return (
@@ -670,113 +916,175 @@ function DragaoAzulShell() {
       data-plugin-glow={String(Boolean(visualSettings.enabledPlugins['plugin-luminous-edges']))}
       data-plugin-zen={String(Boolean(visualSettings.enabledPlugins['plugin-zen-contrast']))}
     >
-      <KodaTopBar
-        activeView={activeView}
-        onNavigate={setActiveView}
-        onNewSession={handleNewSession}
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        onChange={handleFolderInputChange}
+        className="hidden"
+        aria-hidden="true"
+        {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
       />
 
-      {activeView === 'workspace' && (
-        <KodaWorkspace
-          files={files}
-          activeFileId={activeFileId}
-          onSelectFile={setActiveFileId}
-          onUpdateFileContent={handleUpdateFileContent}
-          onCreateFile={handleCreateFile}
-          onDeleteFile={handleDeleteFile}
-          onResetFiles={handleResetFiles}
-          providers={allProviders}
-          envStatus={envStatus}
-          radarReport={radarReport}
-          selectedProviderId={selectedProviderId}
-          selectedModelId={selectedModelId}
-          onSelectProviderModel={handleSelectProviderModel}
-          selectedAgent={selectedAgent}
-          onSelectAgent={handleSelectAgent}
-          teamMode={teamMode}
-          onToggleTeamMode={setTeamMode}
-          mode={mode}
-          onChangeMode={setMode}
-          messages={messages}
-          sessionsCount={sessions.length}
-          sending={sending}
-          errorMsg={chatError}
-          onSendPrompt={handleSendPrompt}
-          onApplyPatches={handleApplyPatchesManual}
-          onOpenRadar={() => setActiveView('radar')}
-          onOpenPermissions={() => setActiveView('permissions')}
-          onOpenPlugins={() => setActiveView('plugins')}
-          onOpenSessions={() => setActiveView('sessions')}
-          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-          memory={memory}
-          onUpdateMemory={handleUpdateMemory}
-          onResetMemory={handleResetMemory}
-          permissions={permissions}
-          visualSettings={visualSettings}
-          darkMode={darkMode}
-          onToggleDarkMode={handleToggleDarkMode}
+      {showPortal3D ? (
+        <BluewhitePortal3D
+          onEnterWorkspace={() => {
+            setShowPortal3D(false);
+            setActiveView('workspace');
+          }}
+          onOpenFolderFromPortal={handleTriggerOpenFolder}
+          onOpenPCInstaller={() => setPcInstallerOpen(true)}
         />
-      )}
+      ) : (
+        <>
+          <KodaTopBar
+            activeView={activeView}
+            onNavigate={setActiveView}
+            onNewSession={handleNewSession}
+          />
 
-      {activeView === 'agents' && (
-        <AgentsCatalogView
-          providers={allProviders}
-          envStatus={envStatus}
-          selectedProviderId={selectedProviderId}
-          selectedModelId={selectedModelId}
-          selectedAgentId={selectedAgent.id}
-          teamMode={teamMode}
-          onSelectAgent={handleSelectAgent}
-          onActivateTeamMode={handleActivateTeamMode}
-          onSelectModel={handleSelectProviderModel}
-          onOpenRadar={() => setActiveView('radar')}
-        />
-      )}
+          {!isOnline && (
+            <div className="px-5 py-2 border-b border-amber-500/40 bg-amber-500/10 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-center gap-2">
+              <WifiOff className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Modo offline ativo — edição local e cache PWA disponíveis; conexão necessária para chamar IAs ou fazer push.
+              </span>
+            </div>
+          )}
 
-      {activeView === 'radar' && (
-        <RadarView
-          providers={allProviders}
-          envStatus={envStatus}
-          radarReport={radarReport}
-          scanningRadar={scanningRadar}
-          autoRadarSelect={permissions.autoRadarSelect}
-          selectedProviderId={selectedProviderId}
-          onScanRadar={handleScanRadar}
-          onToggleAutoRadarSelect={(val) =>
-            handleChangePermissions({ ...permissions, autoRadarSelect: val })
-          }
-          onAddProvider={handleAddProvider}
-          onToggleProvider={handleToggleProvider}
-          onDeleteProvider={handleDeleteProvider}
-          onSelectProviderModel={handleSelectProviderModel}
-        />
-      )}
+          {activeView === 'workspace' && (
+            <KodaWorkspace
+              files={files}
+              activeFileId={activeFileId}
+              onSelectFile={setActiveFileId}
+              onUpdateFileContent={handleUpdateFileContent}
+              onCreateFile={handleCreateFile}
+              onDeleteFile={handleDeleteFile}
+              onResetFiles={handleResetFiles}
+              providers={allProviders}
+              envStatus={envStatus}
+              radarReport={radarReport}
+              selectedProviderId={selectedProviderId}
+              selectedModelId={selectedModelId}
+              onSelectProviderModel={handleSelectProviderModel}
+              selectedAgent={selectedAgent}
+              onSelectAgent={handleSelectAgent}
+              teamMode={teamMode}
+              onToggleTeamMode={setTeamMode}
+              mode={mode}
+              onChangeMode={setMode}
+              messages={messages}
+              sessionsCount={sessions.length}
+              sending={sending}
+              errorMsg={chatError}
+              onSendPrompt={handleSendPrompt}
+              onApplyPatches={handleApplyPatchesManual}
+              onOpenRadar={() => setActiveView('radar')}
+              onOpenPermissions={() => setActiveView('permissions')}
+              onOpenPlugins={() => setActiveView('plugins')}
+              onOpenSessions={() => setActiveView('sessions')}
+              onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+              onOpenTokenStudio={() => setTokenModalOpen(true)}
+              onOpenDeployHub={() => setActiveView('deploy')}
+              onOpenPCInstaller={() => setPcInstallerOpen(true)}
+              onCreateStarterIndexHtml={handleCreateStarterIndexHtml}
+              previewInfo={previewInfo}
+              publishingPreview={publishingPreview}
+              onPublishPreview={handlePublishPreview}
+              activeHandoffToken={activeHandoffToken}
+              onClearHandoffToken={() => setActiveHandoffToken(null)}
+              onSwitchToPioneers={handleSwitchToPioneers}
+              memory={memory}
+              onUpdateMemory={handleUpdateMemory}
+              onResetMemory={handleResetMemory}
+              permissions={permissions}
+              visualSettings={visualSettings}
+              darkMode={darkMode}
+              onToggleDarkMode={handleToggleDarkMode}
+              openedFolderName={openedFolderName}
+              folderNotice={folderNotice}
+              onDismissFolderNotice={() => setFolderNotice(null)}
+              onTriggerOpenFolder={handleTriggerOpenFolder}
+              onOpenBluewhitePortal={() => setShowPortal3D(true)}
+              onContinueOpenedProject={handleContinueOpenedProject}
+            />
+          )}
 
-      {activeView === 'plugins' && (
-        <PluginsView
-          settings={visualSettings}
-          onChangeSettings={handleUpdateVisualSettings}
-          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-        />
-      )}
+          {activeView === 'agents' && (
+            <AgentsCatalogView
+              providers={allProviders}
+              envStatus={envStatus}
+              selectedProviderId={selectedProviderId}
+              selectedModelId={selectedModelId}
+              selectedAgentId={selectedAgent.id}
+              teamMode={teamMode}
+              onSelectAgent={handleSelectAgent}
+              onActivateTeamMode={handleActivateTeamMode}
+              onSelectModel={handleSelectProviderModel}
+              onOpenRadar={() => setActiveView('radar')}
+            />
+          )}
 
-      {activeView === 'permissions' && (
-        <PermissionsView
-          permissions={permissions}
-          auditLog={auditLog}
-          onChangePermissions={handleChangePermissions}
-          onClearAuditLog={() => setAuditLog([])}
-        />
-      )}
+          {activeView === 'radar' && (
+            <RadarView
+              providers={allProviders}
+              envStatus={envStatus}
+              radarReport={radarReport}
+              scanningRadar={scanningRadar}
+              autoRadarSelect={permissions.autoRadarSelect}
+              selectedProviderId={selectedProviderId}
+              onScanRadar={handleScanRadar}
+              onToggleAutoRadarSelect={(val) =>
+                handleChangePermissions({ ...permissions, autoRadarSelect: val })
+              }
+              onAddProvider={handleAddProvider}
+              onToggleProvider={handleToggleProvider}
+              onDeleteProvider={handleDeleteProvider}
+              onSelectProviderModel={handleSelectProviderModel}
+            />
+          )}
 
-      {activeView === 'sessions' && (
-        <SessionsView
-          sessions={sessions}
-          activeSessionId={activeSessionId}
-          onResumeSession={handleResumeSession}
-          onDeleteSession={handleDeleteSession}
-          onNewSession={handleNewSession}
-        />
+          {activeView === 'deploy' && (
+            <DeployHubView
+              files={files}
+              previewInfo={previewInfo}
+              publishingPreview={publishingPreview}
+              onPublishPreview={handlePublishPreview}
+              onCreateStarterIndexHtml={handleCreateStarterIndexHtml}
+              onCreateOrUpdateFile={handleCreateOrUpdateFile}
+              onOpenPCInstaller={() => setPcInstallerOpen(true)}
+              onAskPioneersPrepareDeploy={handleAskPioneersPrepareDeploy}
+            />
+          )}
+
+          {activeView === 'plugins' && (
+            <PluginsView
+              settings={visualSettings}
+              onChangeSettings={handleUpdateVisualSettings}
+              onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+              onOpenTokenStudio={() => setTokenModalOpen(true)}
+            />
+          )}
+
+          {activeView === 'permissions' && (
+            <PermissionsView
+              permissions={permissions}
+              auditLog={auditLog}
+              onChangePermissions={handleChangePermissions}
+              onClearAuditLog={() => setAuditLog([])}
+            />
+          )}
+
+          {activeView === 'sessions' && (
+            <SessionsView
+              sessions={sessions}
+              activeSessionId={activeSessionId}
+              onResumeSession={handleResumeSession}
+              onDeleteSession={handleDeleteSession}
+              onNewSession={handleNewSession}
+            />
+          )}
+        </>
       )}
 
       <CommandPaletteModal
@@ -790,6 +1098,36 @@ function DragaoAzulShell() {
         onScanRadar={handleScanRadar}
         onActivateTeamMode={handleActivateTeamMode}
         onNewSession={handleNewSession}
+        onOpenTokenStudio={() => setTokenModalOpen(true)}
+        onOpenPCInstaller={() => setPcInstallerOpen(true)}
+        onTriggerOpenFolder={handleTriggerOpenFolder}
+        onOpenBluewhitePortal={() => setShowPortal3D(true)}
+      />
+
+      <TokenHandoffModal
+        open={tokenModalOpen}
+        onClose={() => setTokenModalOpen(false)}
+        files={files}
+        memory={memory}
+        messages={messages}
+        providers={allProviders}
+        envStatus={envStatus}
+        selectedProviderId={selectedProviderId}
+        selectedModelId={selectedModelId}
+        teamMode={teamMode}
+        visualSettings={visualSettings}
+        activeHandoffToken={activeHandoffToken}
+        onSetActiveHandoffToken={setActiveHandoffToken}
+        onUpdateVisualSettings={handleUpdateVisualSettings}
+        onCreateOrUpdateFile={handleCreateOrUpdateFile}
+        onSwitchToExternalAI={handleSwitchToExternalAI}
+        onSwitchToPioneers={handleSwitchToPioneers}
+      />
+
+      <PCInstallerModal
+        open={pcInstallerOpen}
+        onClose={() => setPcInstallerOpen(false)}
+        files={files}
       />
     </div>
   );

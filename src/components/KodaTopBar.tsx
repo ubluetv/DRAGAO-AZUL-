@@ -10,6 +10,7 @@ const NAV_ITEMS: Array<{ id: KodaView; label: string }> = [
   { id: 'workspace', label: 'Workspace' },
   { id: 'agents', label: 'Agentes' },
   { id: 'radar', label: 'Radar' },
+  { id: 'deploy', label: 'Servidores' },
   { id: 'plugins', label: 'Plugins' },
   { id: 'permissions', label: 'Permissões' },
 ];

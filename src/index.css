@@ -2,34 +2,36 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Outfit", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --dragao-bg: #f8fafc;
+  --dragao-bg: #eef5ff;
   --dragao-surface: #ffffff;
-  --dragao-surface-alt: #f1f5f9;
-  --dragao-border: rgba(15, 23, 42, 0.1);
-  --dragao-accent: #2563eb;
-  --dragao-accent-soft: rgba(37, 99, 235, 0.12);
-  --dragao-accent-glow: rgba(37, 99, 235, 0.24);
-  --dragao-text: #0f172a;
-  --dragao-muted: #64748b;
+  --dragao-surface-alt: #e3efff;
+  --dragao-border: rgba(15, 42, 82, 0.12);
+  --dragao-accent: #0284c7;
+  --dragao-accent-soft: rgba(2, 132, 199, 0.12);
+  --dragao-accent-glow: rgba(56, 189, 248, 0.28);
+  --dragao-text: #0b1d39;
+  --dragao-muted: #4b6587;
 
-  --dragao-grid-opacity: 0.04;
+  --dragao-grid-opacity: 0.05;
   --dragao-glass-blur: 14px;
-  --dragao-glow-strength: 1;
-  --editor-font-size: 13px;
+  --dragao-glow-strength: 0.9;
+  --editor-font-size: 13.5px;
   --editor-line-height: 1.65;
+  --editor-ligatures: normal;
+  --ui-font-scale: 1;
 }
 
 .dark {
-  --dragao-bg: #060a14;
-  --dragao-surface: #0c1322;
-  --dragao-surface-alt: #111b30;
+  --dragao-bg: #050914;
+  --dragao-surface: #0b1222;
+  --dragao-surface-alt: #111b33;
   --dragao-border: rgba(148, 163, 184, 0.16);
-  --dragao-accent: #3b82f6;
-  --dragao-accent-soft: rgba(59, 130, 246, 0.14);
+  --dragao-accent: #2563eb;
+  --dragao-accent-soft: rgba(37, 99, 235, 0.15);
   --dragao-accent-glow: rgba(56, 189, 248, 0.28);
   --dragao-text: #f1f5f9;
   --dragao-muted: #94a3b8;
@@ -42,11 +44,19 @@
 }
 
 @layer base {
+  html {
+    font-size: calc(16px * var(--ui-font-scale));
+  }
+
   html,
   body {
     background-color: var(--dragao-bg);
     color: var(--dragao-text);
     font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
       color 180ms cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -58,12 +68,14 @@
   .font-display {
     font-family: var(--font-display);
     text-wrap: balance;
+    letter-spacing: -0.015em;
   }
 
   code,
   pre,
   .font-mono {
     font-family: var(--font-mono);
+    font-variant-ligatures: var(--editor-ligatures);
   }
 }
 
@@ -145,6 +157,7 @@
   font-family: var(--font-mono);
   font-size: var(--editor-font-size);
   line-height: var(--editor-line-height);
+  font-variant-ligatures: var(--editor-ligatures);
 }
 
 @media (prefers-reduced-motion: reduce) {

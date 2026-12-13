@@ -8,6 +8,23 @@ import type {
 
 export const FUTURISTIC_THEMES: FuturisticThemeSpec[] = [
   {
+    id: 'bluewhite-sky',
+    name: 'Bluewhite Céu',
+    subtitle: 'Branco celestial e azul horizonte com leitura clara de estúdio aéreo.',
+    mode: 'light',
+    palette: {
+      bg: '#EEF5FF',
+      surface: '#FFFFFF',
+      surfaceAlt: '#E3EFFF',
+      border: 'rgba(15, 42, 82, 0.12)',
+      accent: '#0284C7',
+      accentSoft: 'rgba(2, 132, 199, 0.12)',
+      accentGlow: 'rgba(56, 189, 248, 0.28)',
+      text: '#0B1D39',
+      muted: '#4B6587',
+    },
+  },
+  {
     id: 'abyssal-blue',
     name: 'Dragão Azul Abissal',
     subtitle: 'Obsidiana profunda com núcleo safira e contraste nítido de estúdio.',
@@ -113,28 +130,52 @@ export const FUTURISTIC_THEMES: FuturisticThemeSpec[] = [
 
 export const UI_FONT_PAIRS: UiFontPairSpec[] = [
   {
-    id: 'jakarta-dm',
-    name: 'Jakarta + DM Sans',
-    styleTag: 'Equilíbrio Moderno',
-    displayFamily: '"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif',
+    id: 'outfit-jakarta',
+    name: 'Outfit + Plus Jakarta Sans',
+    styleTag: 'Padrão Futurista Nítido',
+    displayFamily: '"Outfit", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif',
+    bodyFamily: '"Plus Jakarta Sans", "DM Sans", ui-sans-serif, system-ui, sans-serif',
+    sampleHeadline: 'Clareza geométrica com acentuação impecável',
+  },
+  {
+    id: 'exo-dm',
+    name: 'Exo 2 + DM Sans',
+    styleTag: 'Tecnologia Fluida',
+    displayFamily: '"Exo 2", ui-sans-serif, system-ui, sans-serif',
     bodyFamily: '"DM Sans", ui-sans-serif, system-ui, sans-serif',
-    sampleHeadline: 'Arquitetura clara para sessões rápidas',
+    sampleHeadline: 'Engenharia futurista de leitura rápida',
+  },
+  {
+    id: 'chakra-manrope',
+    name: 'Chakra Petch + Manrope',
+    styleTag: 'Cyber-Industrial Limpo',
+    displayFamily: '"Chakra Petch", ui-sans-serif, system-ui, sans-serif',
+    bodyFamily: '"Manrope", ui-sans-serif, system-ui, sans-serif',
+    sampleHeadline: 'Ângulos precisos para arquitetura de código',
+  },
+  {
+    id: 'bricolage-manrope',
+    name: 'Bricolage + Manrope',
+    styleTag: 'Studio Editorial',
+    displayFamily: '"Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif',
+    bodyFamily: '"Manrope", ui-sans-serif, system-ui, sans-serif',
+    sampleHeadline: 'Personalidade forte e hierarquia firme',
+  },
+  {
+    id: 'rajdhani-exo',
+    name: 'Rajdhani + Exo 2',
+    styleTag: 'Console Tático',
+    displayFamily: '"Rajdhani", ui-sans-serif, system-ui, sans-serif',
+    bodyFamily: '"Exo 2", ui-sans-serif, system-ui, sans-serif',
+    sampleHeadline: 'Alta densidade para painéis técnicos',
   },
   {
     id: 'orbitron-exo',
     name: 'Orbitron + Exo 2',
-    styleTag: 'Aeroespacial Futurista',
+    styleTag: 'Aeroespacial Extremo',
     displayFamily: '"Orbitron", ui-sans-serif, system-ui, sans-serif',
     bodyFamily: '"Exo 2", ui-sans-serif, system-ui, sans-serif',
-    sampleHeadline: 'Precisão geométrica em alta escala',
-  },
-  {
-    id: 'rajdhani-chakra',
-    name: 'Rajdhani + Chakra Petch',
-    styleTag: 'Engenharia Cyber-Industrial',
-    displayFamily: '"Rajdhani", ui-sans-serif, system-ui, sans-serif',
-    bodyFamily: '"Chakra Petch", ui-sans-serif, system-ui, sans-serif',
-    sampleHeadline: 'Ângulos técnicos de alta densidade',
+    sampleHeadline: 'Estética espacial de alto impacto',
   },
   {
     id: 'syne-outfit',
@@ -144,14 +185,6 @@ export const UI_FONT_PAIRS: UiFontPairSpec[] = [
     bodyFamily: '"Outfit", ui-sans-serif, system-ui, sans-serif',
     sampleHeadline: 'Presença expressiva e fluidez limpa',
   },
-  {
-    id: 'bricolage-manrope',
-    name: 'Bricolage + Manrope',
-    styleTag: 'Studio Contemporâneo',
-    displayFamily: '"Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif',
-    bodyFamily: '"Manrope", ui-sans-serif, system-ui, sans-serif',
-    sampleHeadline: 'Leitura densa e hierarquia firme',
-  },
 ];
 
 export const MONO_FONTS: MonoFontSpec[] = [
@@ -159,13 +192,13 @@ export const MONO_FONTS: MonoFontSpec[] = [
     id: 'jetbrains-mono',
     name: 'JetBrains Mono',
     family: '"JetBrains Mono", ui-monospace, monospace',
-    description: 'Padrão técnico com excelente diferenciação entre símbolos e números.',
+    description: 'Ligaduras nativas e diferenciação perfeita entre símbolos.',
   },
   {
     id: 'fira-code',
     name: 'Fira Code',
     family: '"Fira Code", ui-monospace, monospace',
-    description: 'Clássica para programação com ritmo visual fluido em operadores.',
+    description: 'Clássica para programação com ligaduras fluidas em operadores.',
   },
   {
     id: 'ibm-plex-mono',
@@ -174,20 +207,34 @@ export const MONO_FONTS: MonoFontSpec[] = [
     description: 'Precisão industrial para tabelas, latências de Radar e diffs.',
   },
   {
+    id: 'azeret-mono',
+    name: 'Azeret Mono',
+    family: '"Azeret Mono", ui-monospace, monospace',
+    description: 'Monoespaçada futurista com abertura larga para revisões longas.',
+  },
+  {
     id: 'victor-mono',
     name: 'Victor Mono',
     family: '"Victor Mono", ui-monospace, monospace',
-    description: 'Traço fino e elegante para revisões longas de código.',
+    description: 'Traço fino e elegante para leitura de código refinado.',
   },
   {
     id: 'source-code-pro',
     name: 'Source Code Pro',
     family: '"Source Code Pro", ui-monospace, monospace',
-    description: 'Equilíbrio tradicional e alta legibilidade em qualquer resolução.',
+    description: 'Equilíbrio tradicional e alta legibilidade em qualquer monitor.',
   },
 ];
 
 export const VISUAL_PLUGINS: VisualPluginSpec[] = [
+  {
+    id: 'plugin-token-studio',
+    name: 'Gerador de Tokens & Revezamento Multi-IA',
+    category: 'produtividade',
+    description:
+      'Gera tokens de continuidade dos 4 Pioneiros para trocar de IA sem perder contexto, cria design tokens CSS/JSON e otimiza tokens para concluir projetos.',
+    effectLabel: 'Handoff Multi-IA + Economia de Tokens',
+  },
   {
     id: 'plugin-grid-canvas',
     name: 'Malha Espacial & Grade Arquitetural',
@@ -261,12 +308,15 @@ export const VISUAL_PLUGINS: VisualPluginSpec[] = [
 ];
 
 export const DEFAULT_VISUAL_SETTINGS: VisualEnvironmentSettings = {
-  themeId: 'abyssal-blue',
-  uiFontPairId: 'orbitron-exo',
+  themeId: 'bluewhite-sky',
+  uiFontPairId: 'outfit-jakarta',
   monoFontId: 'jetbrains-mono',
-  editorFontSize: 13,
+  editorFontSize: 13.5,
   editorLineHeight: 1.65,
+  uiFontScale: 1,
+  codeLigatures: true,
   enabledPlugins: {
+    'plugin-token-studio': true,
     'plugin-grid-canvas': true,
     'plugin-obsidian-glass': true,
     'plugin-luminous-edges': true,
@@ -279,4 +329,5 @@ export const DEFAULT_VISUAL_SETTINGS: VisualEnvironmentSettings = {
   gridOpacity: 0.05,
   glassBlurPx: 14,
   glowStrength: 0.9,
+  compactContextTokens: false,
 };
